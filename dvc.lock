@@ -1,0 +1,61 @@
+schema: '2.0'
+stages:
+  prepare:
+    cmd: "python scripts/prepare_dataset.py --source data/raw/css-data --out data/processed/css-ppe-v2
+      --params params.yaml --overwrite\n"
+    deps:
+    - path: data/raw/css-data
+      hash: md5
+      md5: 8df8db9b54d99d94442628055a5f19f4.dir
+      size: 156171228
+      nfiles: 5604
+    - path: scripts/prepare_dataset.py
+      hash: md5
+      md5: 1c2bad00ee202105ec12b6cd156240f1
+      size: 11058
+    - path: src/config.py
+      hash: md5
+      md5: bbea4afbeb043c5223865676421022ea
+      size: 8654
+    - path: src/data/dataset.py
+      hash: md5
+      md5: 7a562ba0ac94dcdf496462b5bc1fe01c
+      size: 21716
+    - path: src/data/manifest.py
+      hash: md5
+      md5: 416ae517ecd92f8d6dfb98b4adeec88c
+      size: 10387
+    - path: src/data/validation.py
+      hash: md5
+      md5: 01ee2c8392d0ecae51980a81cda89328
+      size: 12236
+    - path: src/params.py
+      hash: md5
+      md5: 90084f7f6fb544e30032e394fba92b36
+      size: 2697
+    params:
+      params.yaml:
+        data.augmentation:
+          enabled: true
+          horizontal_flip: true
+          brightness: true
+          brightness_factor: 1.25
+          target_classes:
+          - Safety Cone
+          - Vehicle
+          excluded_classes:
+          - Person
+          - Machinery
+          max_excluded_instances: 1
+        data.dataset_version: css-ppe-v2
+        data.ratios:
+          train: 0.8
+          valid: 0.15
+          test: 0.05
+        data.seed: 42
+    outs:
+    - path: data/processed/css-ppe-v2
+      hash: md5
+      md5: fd29f59558c762734158f2372aaf3eae.dir
+      size: 160516601
+      nfiles: 5665

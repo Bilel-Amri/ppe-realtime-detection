@@ -95,3 +95,8 @@ Thumbs.db
 .idea/
 .vscode/
 *.swp
+
+
+
+# Future MLOps candidate artifacts — managed by DVC
+artifacts/experiments/ppe-yolo11-v2/
