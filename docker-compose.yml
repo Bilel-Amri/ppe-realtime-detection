@@ -84,9 +84,13 @@ services:
     ports:
       - "${BACKEND_PORT:-8000}:8000"
     volumes:
-      # The trained artefacts are mounted from the host: the image stays small
-      # and the weights are not duplicated in every container.
+      # The trained artefacts are mounted from the host when they exist: the
+      # image stays small and the weights are not duplicated in every container.
       - ./artifacts:/app/artifacts:ro
+      # Committed weights + metrics, used when artifacts/ is absent (fresh
+      # clone). They are also baked into the image; the mount keeps them in
+      # sync with the checkout without rebuilding.
+      - ./models:/app/models:ro
     networks: [ppe]
 
   frontend:

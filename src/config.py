@@ -56,6 +56,13 @@ ARTIFACT_DIR: Path = Path(
 RUNS_DIR: Path = ARTIFACT_DIR / "runs"
 REPORTS_DIR: Path = PROJECT_ROOT / "reports"
 
+#: Weights and metrics committed to the repository. They make a fresh clone
+#: (where the ``artifacts/`` folder is empty or absent) work out of the box,
+#: without DVC, S3 or a retraining step.
+MODELS_DIR: Path = Path(
+    os.environ.get("PPE_MODELS_DIR", PROJECT_ROOT / "models")
+).expanduser()
+
 #: Directory that holds the YOLO-formatted dataset (train/valid/test).
 DATASET_DIR: Path = Path(
     os.environ.get("PPE_DATASET_DIR", PROCESSED_DIR / "css-ppe")
@@ -181,6 +188,12 @@ METRICS_JSON: Path = ARTIFACT_DIR / "metrics.json"
 #: Latency benchmark written by ``src/models/evaluate.py``.
 BENCHMARK_JSON: Path = ARTIFACT_DIR / "benchmark.json"
 
+#: Committed copies of the fine-tuned weights and metrics. They are used when
+#: the corresponding ``artifacts/`` files are missing (e.g. a fresh clone).
+FALLBACK_ONNX: Path = MODELS_DIR / "best.onnx"
+FALLBACK_PT: Path = MODELS_DIR / "best.pt"
+METRICS_FALLBACK_JSON: Path = MODELS_DIR / "metrics.json"
+
 
 def ensure_dirs() -> None:
     """Create the writable folders of the project (idempotent)."""
@@ -206,10 +219,14 @@ __all__ = [
     "ARTIFACT_DIR",
     "RUNS_DIR",
     "REPORTS_DIR",
+    "MODELS_DIR",
     "BEST_PT",
     "BEST_ONNX",
     "BEST_ONNX_FP16",
     "METRICS_JSON",
     "BENCHMARK_JSON",
+    "FALLBACK_ONNX",
+    "FALLBACK_PT",
+    "METRICS_FALLBACK_JSON",
     "ensure_dirs",
 ]

@@ -177,6 +177,7 @@ def main() -> int:
     total_passed = 0
     modules = [
         "tests_local.test_core_logic",
+        "tests_local.test_model_fallback",
     ]
     for module_name in modules:
         print(f"\n=== {module_name} ===")

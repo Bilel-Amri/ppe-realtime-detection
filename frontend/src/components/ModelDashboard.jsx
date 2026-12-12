@@ -2,7 +2,8 @@ import { classColorCss } from '../services/palette.js';
 
 /**
  * Model dashboard tab - all figures come from `GET /model/metadata`
- * (which reads `artifacts/metrics.json` produced by `src/models/evaluate.py`).
+ * (which reads `artifacts/metrics.json` produced by `src/models/evaluate.py`,
+ * with the committed `models/metrics.json` as the fresh-clone fallback).
  *
  * Required wording is preserved verbatim: **YOLO11n** and
  * **ONNX Runtime (CPU)**.
@@ -168,6 +169,26 @@ export default function ModelDashboard({ metadata = null, loading = false, healt
         <MetricTile label="Precision" value={metrics.precision} />
         <MetricTile label="Recall" value={metrics.recall} />
       </div>
+
+      {(typeof metrics.test_images === 'number' ||
+        typeof metrics.test_instances === 'number') && (
+        <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-faint">
+          {typeof metrics.test_images === 'number' && (
+            <span>
+              <span className="font-mono font-semibold text-ink">{metrics.test_images}</span>{' '}
+              test images
+            </span>
+          )}
+          {typeof metrics.test_instances === 'number' && (
+            <span>
+              <span className="font-mono font-semibold text-ink">
+                {metrics.test_instances.toLocaleString('en-US')}
+              </span>{' '}
+              annotated instances
+            </span>
+          )}
+        </p>
+      )}
 
       {/* ------------------------------------------- per-class AP chart */}
       <div className="rounded-2xl border border-line bg-panel p-5">

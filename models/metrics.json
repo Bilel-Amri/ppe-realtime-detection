@@ -1,0 +1,26 @@
+{
+  "measured_at": "2026-11-24T03:00:00",
+  "dataset": "Construction Site Safety (CSS), random 80/15/5 re-split (seed 42), test = 140 images",
+  "base_model": "yolo11n.pt",
+  "imgsz": 640,
+  "opset": 12,
+  "test_mAP50": 0.7439,
+  "test_mAP50_95": 0.4873,
+  "precision": 0.8278,
+  "recall": 0.6754,
+  "test_images": 140,
+  "test_instances": 1843,
+  "per_class_ap50_95": {
+    "Hardhat": 0.49,
+    "Mask": 0.624,
+    "NO-Hardhat": 0.424,
+    "NO-Mask": 0.302,
+    "NO-Safety Vest": 0.516,
+    "Person": 0.626,
+    "Safety Cone": 0.273,
+    "Safety Vest": 0.472,
+    "Machinery": 0.727,
+    "Vehicle": 0.418
+  },
+  "benchmark": {}
+}

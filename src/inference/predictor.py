@@ -7,9 +7,11 @@ order and reports which model was actually loaded:
 
 ``onnx``
     ``artifacts/runs/detect/train/weights/best.onnx`` — ONNX Runtime, the
-    production path.
+    production path. When that file is missing (fresh clone), the committed
+    ``models/best.onnx`` copy is used instead.
 ``ultralytics``
-    ``artifacts/runs/detect/train/weights/best.pt`` — PyTorch checkpoint.
+    ``artifacts/runs/detect/train/weights/best.pt`` — PyTorch checkpoint,
+    with the committed ``models/best.pt`` copy as the fallback.
 ``coco-fallback``
     ``yolo11n.pt`` pre-trained on COCO (80 classes). This model does **not**
     know the PPE classes; it is only a safety net so that ``docker-compose
@@ -20,13 +22,34 @@ order and reports which model was actually loaded:
 
 from __future__ import annotations
 
+import json
 import os
 import threading
 import time
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-from src.config import BEST_ONNX, BEST_PT, CFG, METRICS_JSON
+from src.config import (
+    BEST_ONNX,
+    BEST_PT,
+    CFG,
+    FALLBACK_ONNX,
+    FALLBACK_PT,
+    METRICS_FALLBACK_JSON,
+    METRICS_JSON,
+)
+
+
+def _read_metrics(path: Path) -> Dict:
+    """Return the JSON object stored at ``path``, or ``{}`` if unavailable."""
+    try:
+        if path.exists():
+            data = json.loads(path.read_text(encoding="utf-8"))
+            return data if isinstance(data, dict) else {}
+    except (OSError, json.JSONDecodeError):
+        pass
+    return {}
+
 
 #: COCO class names of the Ultralytics fallback model (first 80 entries).
 COCO_CLASS_NAMES: List[str] = [
@@ -98,8 +121,10 @@ class Detector:
         else:
             if self.backend_request in ("auto", "onnx"):
                 candidates.append(("onnx", BEST_ONNX))
+                candidates.append(("onnx", FALLBACK_ONNX))
             if self.backend_request in ("auto", "ultralytics"):
                 candidates.append(("ultralytics", BEST_PT))
+                candidates.append(("ultralytics", FALLBACK_PT))
 
         for backend, path in candidates:
             if not path.exists():
@@ -221,14 +246,15 @@ class Detector:
     # -- metadata ---------------------------------------------------------- #
     def metadata(self) -> Dict:
         """Everything the frontend and the report need about the model."""
-        import json
-
-        metrics = dict(self.metrics)
-        if not metrics and METRICS_JSON.exists():
-            try:
-                metrics = json.loads(METRICS_JSON.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError):
-                metrics = {}
+        metrics: Dict = {}
+        if self.model_kind == "ppe-finetuned":
+            # The committed metrics are the baseline (they also carry the test
+            # image/instance counts); a freshly produced artifacts/metrics.json
+            # overrides them when present. This keeps the Model tab complete on
+            # both a fresh clone and a machine that just ran the evaluation.
+            metrics.update(_read_metrics(METRICS_FALLBACK_JSON))
+            metrics.update(_read_metrics(METRICS_JSON))
+        metrics.update(self.metrics)
 
         return {
             "model_kind": self.model_kind,

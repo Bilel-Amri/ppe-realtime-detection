@@ -41,6 +41,10 @@ WORKDIR /app
 COPY src/ /app/src/
 COPY backend/ /app/backend/
 
+# Committed fine-tuned weights + metrics: a fresh clone has no artifacts/, so
+# the loader falls back to these copies instead of the COCO model.
+COPY models/best.onnx models/best.pt models/metrics.json /app/models/
+
 RUN mkdir -p /app/artifacts /app/data && chown -R appuser:appuser /app
 
 USER appuser
