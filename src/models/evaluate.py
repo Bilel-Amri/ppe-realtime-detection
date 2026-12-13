@@ -113,18 +113,42 @@ def resolve_checkpoint(explicit: Optional[str]) -> Path:
     return path
 
 
-def per_class_ap(metrics) -> Dict[str, float]:
-    """Extract the per-class AP50-95 from an Ultralytics validation result."""
-    maps = getattr(metrics.box, "maps", None)
-    names = CFG.class_names()
-    table: Dict[str, float] = {}
-    if maps is None:
-        return table
-    for index, value in enumerate(maps):
-        key = names[index] if index < len(names) else f"class_{index}"
-        table[key] = float(value)
-    return table
 
+def per_class_ap(metrics) -> Dict[str, float]:
+    """Extract per-class AP50-95 without using Ultralytics' maps property."""
+    box = metrics.box
+    names = CFG.class_names()
+
+    all_ap = getattr(box, "all_ap", None)
+    class_indices = getattr(box, "ap_class_index", None)
+
+    if all_ap is None or class_indices is None:
+        return {}
+
+    rows = list(all_ap)
+    class_ids = list(class_indices)
+
+    table: Dict[str, float] = {}
+
+    for row_index, raw_class_id in enumerate(class_ids):
+        if row_index >= len(rows):
+            break
+
+        class_id = int(raw_class_id)
+        values = [float(value) for value in list(rows[row_index])]
+
+        if not values:
+            continue
+
+        class_name = (
+            names[class_id]
+            if 0 <= class_id < len(names)
+            else f"class_{class_id}"
+        )
+
+        table[class_name] = sum(values) / len(values)
+
+    return table
 
 # --------------------------------------------------------------------------- #
 # 1) Final test-split evaluation
@@ -156,34 +180,39 @@ def evaluate_on_test_split(
     )
     return best, metrics
 
+
 def print_test_report(m) -> Dict[str, float]:
-    """Print the test report and return it as a plain dictionary."""
+    """Print the evaluation report without using Ultralytics' maps property."""
     names = CFG.class_names()
-    maps = list(getattr(m.box, "maps", []) or [])
+    class_ap = per_class_ap(m)
 
-    print("\n" + "=" * 68)
-    print("TEST-SPLIT EVALUATION (held-out split, never used for training)")
+    print("\\n" + "=" * 68)
+    print("EVALUATION RESULTS")
     print("=" * 68)
-    print(f"TEST mAP50: {m.box.map50:.4f}  mAP50-95: {m.box.map:.4f}  "
-          f"P: {m.box.mp:.4f}  R: {m.box.mr:.4f}")
+    print(
+        f"mAP50: {m.box.map50:.4f}  "
+        f"mAP50-95: {m.box.map:.4f}  "
+        f"P: {m.box.mp:.4f}  R: {m.box.mr:.4f}"
+    )
 
-    print(f"\n{'class':<18}{'AP50-95':>10}")
+    print(f"\\n{'class':<18}{'AP50-95':>10}")
     print("-" * 28)
-    for index, name in enumerate(names):
-        value = float(maps[index]) if index < len(maps) else float("nan")
-        print(f"{name:<18}{value:>10.4f}")
+
+    for name in names:
+        value = class_ap.get(name)
+        display_value = float(value) if value is not None else float("nan")
+        print(f"{name:<18}{display_value:>10.4f}")
 
     return {
-        "test_mAP50": float(m.box.map50),
-        "test_mAP50_95": float(m.box.map),
+        "mAP50": float(m.box.map50),
+        "mAP50_95": float(m.box.map),
         "precision": float(m.box.mp),
         "recall": float(m.box.mr),
         "per_class_ap50_95": {
-            name: (float(maps[i]) if i < len(maps) else None)
-            for i, name in enumerate(names)
+            name: class_ap.get(name)
+            for name in names
         },
     }
-
 
 # --------------------------------------------------------------------------- #
 # 2) ONNX export (FP32 + FP16)

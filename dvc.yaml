@@ -1,7 +1,6 @@
-
 # PPE Detection MLOps pipeline
 # v1 production artifacts remain untouched.
-# v2 training and evaluation use an isolated artifact directory.
+# v2 model is trained on Colab and tracked through DVC.
 
 stages:
   prepare:
@@ -35,12 +34,13 @@ stages:
     deps:
       - src
       - scripts/run_v2_train.py
-      - data/processed/css-ppe-v2/dataset.yaml
+      - data/processed/css-ppe-v2
     params:
       - data.seed
       - train
     outs:
       - artifacts/experiments/ppe-yolo11-v2/runs/detect/train/weights/best.pt
+      - artifacts/experiments/ppe-yolo11-v2/ultralytics_runs/detect/train
 
   evaluate:
     cmd: >
@@ -53,7 +53,7 @@ stages:
     deps:
       - src
       - scripts/run_v2_evaluate.py
-      - data/processed/css-ppe-v2/dataset.yaml
+      - data/processed/css-ppe-v2
       - artifacts/experiments/ppe-yolo11-v2/runs/detect/train/weights/best.pt
     params:
       - data.seed
@@ -64,3 +64,21 @@ stages:
       - artifacts/experiments/ppe-yolo11-v2/benchmark.json
       - artifacts/experiments/ppe-yolo11-v2/runs/detect/train/weights/best.onnx
       - artifacts/experiments/ppe-yolo11-v2/runs/detect/train/weights/best_fp32.onnx
+      - artifacts/experiments/ppe-yolo11-v2/runs/detect/train/weights/best_fp16.onnx
+
+  test:
+    cmd: >
+      python scripts/run_v2_test_evaluate.py
+      --data data/processed/css-ppe-v2/dataset.yaml
+      --model artifacts/experiments/ppe-yolo11-v2/runs/detect/train/weights/best.pt
+      --params params.yaml
+    deps:
+      - src
+      - scripts/run_v2_test_evaluate.py
+      - data/processed/css-ppe-v2
+      - artifacts/experiments/ppe-yolo11-v2/runs/detect/train/weights/best.pt
+    params:
+      - data.dataset_version
+      - evaluate.imgsz
+    outs:
+      - artifacts/experiments/ppe-yolo11-v2/metrics-test.json

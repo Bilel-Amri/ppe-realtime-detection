@@ -59,3 +59,174 @@ stages:
       md5: fd29f59558c762734158f2372aaf3eae.dir
       size: 160516601
       nfiles: 5665
+  train:
+    cmd: "python scripts/run_v2_train.py --data data/processed/css-ppe-v2/dataset.yaml
+      --params params.yaml\n"
+    deps:
+    - path: data/processed/css-ppe-v2
+      hash: md5
+      md5: fd29f59558c762734158f2372aaf3eae.dir
+      size: 160516601
+      nfiles: 5665
+    - path: scripts/run_v2_train.py
+      hash: md5
+      md5: 0784ff21db3aa566fe4e3146d07354bf
+      size: 593
+    - path: src
+      hash: md5
+      md5: 6a21082078df0034cc37c3721e792892.dir
+      size: 113608
+      nfiles: 15
+    params:
+      params.yaml:
+        data.seed: 42
+        train:
+          base_model: yolo11n.pt
+          imgsz: 640
+          epochs: 30
+          batch: 12
+          optimizer: auto
+          device: auto
+          patience: 50
+          workers: 8
+          rect: false
+          fraction: 1.0
+          augmentation:
+            hsv_h: 0.015
+            hsv_s: 0.7
+            hsv_v: 0.4
+            degrees: 0.0
+            translate: 0.1
+            scale: 0.5
+            shear: 0.0
+            perspective: 0.0
+            flipud: 0.0
+            fliplr: 0.5
+            mosaic: 1.0
+            mixup: 0.0
+            copy_paste: 0.0
+    outs:
+    - path: 
+        artifacts/experiments/ppe-yolo11-v2/runs/detect/train/weights/best.pt
+      hash: md5
+      md5: 9c6cc17c47a557f7743dd3fbfdf5ce47
+      size: 5473434
+    - path: artifacts/experiments/ppe-yolo11-v2/ultralytics_runs/detect/train
+      hash: md5
+      md5: 095db60c11df955dfe3ab01d83b2c615.dir
+      size: 21490127
+      nfiles: 27
+  evaluate:
+    cmd: "python scripts/run_v2_evaluate.py --data data/processed/css-ppe-v2/dataset.yaml
+      --model artifacts/experiments/ppe-yolo11-v2/runs/detect/train/weights/best.pt
+      --params params.yaml --split val --no-register\n"
+    deps:
+    - path: 
+        artifacts/experiments/ppe-yolo11-v2/runs/detect/train/weights/best.pt
+      hash: md5
+      md5: 9c6cc17c47a557f7743dd3fbfdf5ce47
+      size: 5473434
+    - path: data/processed/css-ppe-v2
+      hash: md5
+      md5: fd29f59558c762734158f2372aaf3eae.dir
+      size: 160516601
+      nfiles: 5665
+    - path: scripts/run_v2_evaluate.py
+      hash: md5
+      md5: 1070bde1ae335b1b8216591e18c52d71
+      size: 486
+    - path: src
+      hash: md5
+      md5: 6a21082078df0034cc37c3721e792892.dir
+      size: 113608
+      nfiles: 15
+    params:
+      params.yaml:
+        data.seed: 42
+        evaluate:
+          split: val
+          imgsz: 640
+          opset: 12
+          benchmark_runs: 50
+        train:
+          base_model: yolo11n.pt
+          imgsz: 640
+          epochs: 30
+          batch: 12
+          optimizer: auto
+          device: auto
+          patience: 50
+          workers: 8
+          rect: false
+          fraction: 1.0
+          augmentation:
+            hsv_h: 0.015
+            hsv_s: 0.7
+            hsv_v: 0.4
+            degrees: 0.0
+            translate: 0.1
+            scale: 0.5
+            shear: 0.0
+            perspective: 0.0
+            flipud: 0.0
+            fliplr: 0.5
+            mosaic: 1.0
+            mixup: 0.0
+            copy_paste: 0.0
+    outs:
+    - path: artifacts/experiments/ppe-yolo11-v2/benchmark.json
+      hash: md5
+      md5: ee1774a6e2c43f59809cacb5994e61cf
+      size: 238
+    - path: artifacts/experiments/ppe-yolo11-v2/metrics.json
+      hash: md5
+      md5: 7a5c698385dfb9497cc5352e6d5567ad
+      size: 2166
+    - path: 
+        artifacts/experiments/ppe-yolo11-v2/runs/detect/train/weights/best.onnx
+      hash: md5
+      md5: f4a50d0d595984b4a26d683fb5f55985
+      size: 10503785
+    - path: 
+        artifacts/experiments/ppe-yolo11-v2/runs/detect/train/weights/best_fp16.onnx
+      hash: md5
+      md5: 4a6bd0a43400acc622996262cc03a29c
+      size: 5285077
+    - path: 
+        artifacts/experiments/ppe-yolo11-v2/runs/detect/train/weights/best_fp32.onnx
+      hash: md5
+      md5: f4a50d0d595984b4a26d683fb5f55985
+      size: 10503785
+  test:
+    cmd: "python scripts/run_v2_test_evaluate.py --data data/processed/css-ppe-v2/dataset.yaml
+      --model artifacts/experiments/ppe-yolo11-v2/runs/detect/train/weights/best.pt
+      --params params.yaml\n"
+    deps:
+    - path: 
+        artifacts/experiments/ppe-yolo11-v2/runs/detect/train/weights/best.pt
+      hash: md5
+      md5: 9c6cc17c47a557f7743dd3fbfdf5ce47
+      size: 5473434
+    - path: data/processed/css-ppe-v2
+      hash: md5
+      md5: fd29f59558c762734158f2372aaf3eae.dir
+      size: 160516601
+      nfiles: 5665
+    - path: scripts/run_v2_test_evaluate.py
+      hash: md5
+      md5: a0c83e2b2040d30ad84e6fed1d74deb7
+      size: 2043
+    - path: src
+      hash: md5
+      md5: 6a21082078df0034cc37c3721e792892.dir
+      size: 113608
+      nfiles: 15
+    params:
+      params.yaml:
+        data.dataset_version: css-ppe-v2
+        evaluate.imgsz: 640
+    outs:
+    - path: artifacts/experiments/ppe-yolo11-v2/metrics-test.json
+      hash: md5
+      md5: 016c453b78aaf575d07cdac7f3d5054b
+      size: 869
