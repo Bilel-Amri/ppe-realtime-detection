@@ -1,0 +1,72 @@
+# --------------------------------------------------------------------------- #
+# Single source of truth for the reproducible PPE pipeline (Phase 1).
+#
+# Every value below is consumed by the stage(s) declared in dvc.yaml:
+#   prepare  -> data.seed, data.ratios, data.augmentation, data.dataset_version
+#   train    -> train.*
+#   evaluate -> evaluate.*
+#
+# Changing any of these values invalidates the corresponding DVC stage.
+# The historical PPE-YOLO11 v1 run was produced BEFORE this file existed: its
+# exact provenance is documented in docs/data_provenance.md and is not
+# guaranteed reproducible from the current code.
+# --------------------------------------------------------------------------- #
+data:
+  # Human-readable identifier of the dataset produced by the prepare stage.
+  dataset_version: css-ppe-v2
+  seed: 42
+  ratios:
+    train: 0.80
+    valid: 0.15
+    test: 0.05
+  # Offline rebalancing copies (geometry-preserving only).
+  augmentation:
+    enabled: true
+    horizontal_flip: true
+    brightness: true
+    brightness_factor: 1.25
+    target_classes:
+      - Safety Cone
+      - Vehicle
+    excluded_classes:
+      - Person
+      - Machinery
+    max_excluded_instances: 1
+
+train:
+  base_model: yolo11n.pt
+  imgsz: 640
+  epochs: 30
+  batch: 12
+  # Ultralytics "auto" preserves the historical run's behaviour. Pin this to
+  # SGD/AdamW when a candidate must be reproducible independently of the
+  # Ultralytics version.
+  optimizer: auto
+  # "auto" resolves to CUDA when available, otherwise CPU.
+  device: auto
+  patience: 50
+  workers: 8
+  rect: false
+  fraction: 1.0
+  # Training-time augmentation. These are the Ultralytics defaults, written
+  # explicitly so a future change is visible in the DVC params diff.
+  augmentation:
+    hsv_h: 0.015
+    hsv_s: 0.7
+    hsv_v: 0.4
+    degrees: 0.0
+    translate: 0.1
+    scale: 0.5
+    shear: 0.0
+    perspective: 0.0
+    flipud: 0.0
+    fliplr: 0.5
+    mosaic: 1.0
+    mixup: 0.0
+    copy_paste: 0.0
+
+evaluate:
+  split: val
+  imgsz: 640
+  opset: 12
+  benchmark_runs: 50

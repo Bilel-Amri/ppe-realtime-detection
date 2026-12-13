@@ -286,3 +286,58 @@ Both are documented in the report and defended during the defence:
 
 Dataset: [Kaggle — construction-site-safety-image-dataset-roboflow](https://www.kaggle.com/datasets/snehilsanyal/construction-site-safety-image-dataset-roboflow) ·
 Framework: [Ultralytics YOLO11](https://docs.ultralytics.com/models/yolo11/)
+## PPE v2 MLOps workflow
+
+### Training and artifact lifecycle
+
+- Dataset preparation is defined as the DVC `prepare` stage and is orchestrated by Prefect.
+- PPE v2 training is deliberately performed in Google Colab on a GPU. The local Prefect flow never invokes the DVC `train` stage, preventing accidental CPU retraining.
+- The Colab checkpoint, validation metrics, test metrics, benchmark, and ONNX exports are tracked as DVC outputs.
+- MLflow stores the v2 training, validation, and test runs. `PPE-YOLO11` version 2 is registered as a candidate; version 1 remains in Staging.
+
+### Run the Prefect flow
+
+Prefect is kept in a separate virtual environment because the current Prefect
+release requires a newer Pydantic version than the backend pins. This preserves
+the existing project `.venv` and its tested FastAPI/MLflow dependencies.
+
+```cmd
+if not exist "%USERPROFILE%\.venvs" mkdir "%USERPROFILE%\.venvs"
+python -m venv "%USERPROFILE%\.venvs\ppe-prefect"
+"%USERPROFILE%\.venvs\ppe-prefect\Scripts\python.exe" -m pip install -r requirements-orchestration.txt
+```
+
+Run the fast workflow (DVC preparation, artifact verification, and test-metric quality gate):
+
+```cmd
+"%USERPROFILE%\.venvs\ppe-prefect\Scripts\python.exe" orchestration\prefect_flow.py
+```
+
+To reuse the already-prepared dataset without invoking DVC preparation:
+
+```cmd
+"%USERPROFILE%\.venvs\ppe-prefect\Scripts\python.exe" orchestration\prefect_flow.py --skip-prepare
+```
+
+To additionally rerun validation and test evaluation on the local machine (no model training):
+
+```cmd
+"%USERPROFILE%\.venvs\ppe-prefect\Scripts\python.exe" orchestration\prefect_flow.py --recompute-evaluation
+```
+
+The default run consumes the evaluation outputs produced by the Colab GPU workflow. The optional evaluation mode may take longer on a CPU-only machine.
+
+### Model quality gate
+
+`scripts/check_model_quality.py` enforces minimum test-set thresholds:
+
+| Metric | Minimum |
+|---|---:|
+| mAP50 | 0.70 |
+| mAP50-95 | 0.48 |
+| Precision | 0.80 |
+| Recall | 0.55 |
+
+`reports/v2-test-metrics.json` is a small, Git-tracked snapshot of the DVC test metrics. It allows GitHub Actions to run the quality gate without AWS credentials or downloading the DVC cache. When a new test evaluation is accepted, update this snapshot from `artifacts/experiments/ppe-yolo11-v2/metrics-test.json` before committing.
+
+The GitHub Actions workflow runs linting, backend tests, frontend build, the v2 model-quality gate, and Docker image builds on `feat/mlops-foundation` as well as the main development branches.

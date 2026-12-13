@@ -1,3 +1,4 @@
+
 """Training entry point: YOLO11 fine-tuning on the Construction Site Safety set.
 
 Usage (Kaggle / Colab with a GPU, or locally with ``DEVICE=cpu``)::
@@ -28,25 +29,71 @@ from typing import Dict, Optional
 
 from src.config import ARTIFACT_DIR, BEST_PT, CFG, DATASET_YAML, ensure_dirs
 from src.data.dataset import write_results_csv
+from src.params import load_params
+
+#: Ultralytics training-time augmentation keys exposed through params.yaml.
+_TRAIN_AUGMENT_KEYS = (
+    "hsv_h",
+    "hsv_s",
+    "hsv_v",
+    "degrees",
+    "translate",
+    "scale",
+    "shear",
+    "perspective",
+    "flipud",
+    "fliplr",
+    "mosaic",
+    "mixup",
+    "copy_paste",
+)
 
 
-def build_train_params() -> Dict[str, object]:
-    """Hyper-parameters of the reference run (single source of truth)."""
-    return {
-        "epochs": CFG.EPOCHS,
-        "batch": CFG.BATCH_SIZE,
-        "imgsz": CFG.IMGSZ,
-        "rect": CFG.RECT,
-        "fraction": CFG.FRACTION,
-        "seed": CFG.SEED,
-        "verbose": CFG.VERBOSE,
-        "show_labels": CFG.SHOW_LABELS,
-        "show_conf": CFG.SHOW_CONF,
-        "show_boxes": CFG.SHOW_BOXES,
-        "device": CFG.DEVICE,
-        "patience": CFG.PATIENT,
-        "workers": CFG.WORKERS,
+def _resolve_device(value: object) -> object:
+    """Map ``auto``/empty to Ultralytics' ``None`` (CUDA if available, else CPU)."""
+    if value is None:
+        return None
+    if isinstance(value, str) and value.strip().lower() in ("", "auto"):
+        return None
+    return value
+
+
+def build_train_params(params: Optional[Dict[str, object]] = None) -> Dict[str, object]:
+    """Hyper-parameters of the run, read from ``params.yaml`` when available.
+
+    Missing keys fall back to :class:`src.config.CFG`, so the historical
+    behaviour is preserved when the file is absent.
+    """
+    params = params or {}
+    train = params.get("train") if isinstance(params, dict) else None
+    data = params.get("data") if isinstance(params, dict) else None
+    train = train if isinstance(train, dict) else {}
+    data = data if isinstance(data, dict) else {}
+
+    values: Dict[str, object] = {
+        "epochs": int(train.get("epochs", CFG.EPOCHS)),
+        "batch": int(train.get("batch", CFG.BATCH_SIZE)),
+        "imgsz": int(train.get("imgsz", CFG.IMGSZ)),
+        "rect": bool(train.get("rect", CFG.RECT)),
+        "fraction": float(train.get("fraction", CFG.FRACTION)),
+        "seed": int(data.get("seed", CFG.SEED)),
+        "verbose": bool(train.get("verbose", CFG.VERBOSE)),
+        "show_labels": bool(train.get("show_labels", CFG.SHOW_LABELS)),
+        "show_conf": bool(train.get("show_conf", CFG.SHOW_CONF)),
+        "show_boxes": bool(train.get("show_boxes", CFG.SHOW_BOXES)),
+        "device": _resolve_device(train.get("device", CFG.DEVICE)),
+        "patience": int(train.get("patience", CFG.PATIENT)),
+        "workers": int(train.get("workers", CFG.WORKERS)),
     }
+    if "optimizer" in train:
+        values["optimizer"] = train["optimizer"]
+
+    augmentation = train.get("augmentation")
+    if isinstance(augmentation, dict):
+        for key in _TRAIN_AUGMENT_KEYS:
+            if key in augmentation:
+                values[key] = augmentation[key]
+    return values
 
 
 def resolve_dataset_yaml(explicit: Optional[str]) -> Path:
@@ -105,29 +152,48 @@ def main() -> int:
     parser.add_argument("--batch", type=int, default=None)
     parser.add_argument("--device", default=None)
     parser.add_argument("--name", default="train", help="Name of the Ultralytics run")
+    parser.add_argument(
+        "--params",
+        default="params.yaml",
+        help="YAML file with the pipeline parameters (default: params.yaml)",
+    )
     parser.add_argument("--no-mlflow", action="store_true")
     args = parser.parse_args()
 
+    pipeline_params = load_params(args.params)
+    train_params = build_train_params(pipeline_params)
     if args.epochs is not None:
-        CFG.EPOCHS = args.epochs
+        train_params["epochs"] = args.epochs
     if args.batch is not None:
-        CFG.BATCH_SIZE = args.batch
+        train_params["batch"] = args.batch
     if args.device is not None:
-        CFG.DEVICE = args.device
+        train_params["device"] = _resolve_device(args.device)
 
     ensure_dirs()
     dataset_yaml = resolve_dataset_yaml(args.data)
 
     from ultralytics import YOLO
 
-    params = build_train_params()
+    params = train_params
+    configured_base = (
+        pipeline_params.get("train", {}).get("base_model")
+        if isinstance(pipeline_params.get("train"), dict)
+        else None
+    )
+    base_model = str(configured_base or CFG.BASE_MODEL)
     print("▶️  Training parameters:")
     for key, value in params.items():
         print(f"    {key:>12}: {value}")
 
-    model = YOLO(CFG.BASE_MODEL)
+    model = YOLO(base_model)
     start = time.time()
-    results = model.train(data=str(dataset_yaml), name=args.name, **params)
+    results = model.train(
+        data=str(dataset_yaml),
+        project=str(ARTIFACT_DIR / "ultralytics_runs" / "detect"),
+        name=args.name,
+        exist_ok=True,
+        **params,
+    )
     duration = time.time() - start
 
     metrics = {
@@ -146,12 +212,13 @@ def main() -> int:
     run_id = f"train_{time.strftime('%Y%m%d_%H%M%S')}"
     row = {
         "run_id": run_id,
-        "model": CFG.BASE_MODEL,
-        "epochs": CFG.EPOCHS,
-        "batch": CFG.BATCH_SIZE,
-        "imgsz": CFG.IMGSZ,
-        "device": CFG.DEVICE,
-        "seed": CFG.SEED,
+        "model": base_model,
+        "epochs": params.get("epochs", CFG.EPOCHS),
+        "batch": params.get("batch", CFG.BATCH_SIZE),
+        "imgsz": params.get("imgsz", CFG.IMGSZ),
+        "device": params.get("device", CFG.DEVICE),
+        "seed": params.get("seed", CFG.SEED),
+        "optimizer": params.get("optimizer", "auto"),
         "mAP50": metrics["mAP50"],
         "mAP50-95": metrics["mAP50-95"],
         "precision": metrics["precision"],

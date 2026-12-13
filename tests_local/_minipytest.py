@@ -178,6 +178,7 @@ def main() -> int:
     modules = [
         "tests_local.test_core_logic",
         "tests_local.test_model_fallback",
+        "tests_local.test_phase1_pipeline",
     ]
     for module_name in modules:
         print(f"\n=== {module_name} ===")

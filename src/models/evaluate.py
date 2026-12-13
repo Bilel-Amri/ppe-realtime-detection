@@ -47,6 +47,43 @@ from src.config import (
     METRICS_JSON,
     ensure_dirs,
 )
+from src.params import get_param, load_params, params_fingerprint
+
+
+# --------------------------------------------------------------------------- #
+# Device portability
+# --------------------------------------------------------------------------- #
+
+
+def resolve_export_device(cuda_available: Optional[bool] = None) -> object:
+    """Return ``0`` on CUDA, otherwise ``"cpu"``.
+
+    ``cuda_available`` can be injected in tests; by default it is derived from
+    :mod:`torch`.  This removes the historical assumption that CUDA device 0
+    always exists.
+    """
+    if cuda_available is None:
+        try:
+            import torch
+
+            cuda_available = bool(torch.cuda.is_available())
+        except Exception:
+            cuda_available = False
+    return 0 if cuda_available else "cpu"
+
+
+def normalise_device(device: Optional[object]) -> object:
+    """Map ``None``/``auto`` to the platform default; keep explicit values."""
+    if device is None:
+        return resolve_export_device()
+    if isinstance(device, str) and device.strip().lower() in ("", "auto"):
+        return resolve_export_device()
+    return device
+
+
+def resolve_half(device: object) -> bool:
+    """FP16 export is only meaningful on CUDA."""
+    return not (isinstance(device, str) and device.strip().lower() == "cpu")
 
 
 # --------------------------------------------------------------------------- #
@@ -77,84 +114,139 @@ def resolve_checkpoint(explicit: Optional[str]) -> Path:
 
 
 def per_class_ap(metrics) -> Dict[str, float]:
-    """Extract the per-class AP50-95 from an Ultralytics validation result."""
-    maps = getattr(metrics.box, "maps", None)
+    """Extract per-class AP50-95 without using Ultralytics' maps property."""
+    box = metrics.box
     names = CFG.class_names()
-    table: Dict[str, float] = {}
-    if maps is None:
-        return table
-    for index, value in enumerate(maps):
-        key = names[index] if index < len(names) else f"class_{index}"
-        table[key] = float(value)
-    return table
 
+    all_ap = getattr(box, "all_ap", None)
+    class_indices = getattr(box, "ap_class_index", None)
+
+    if all_ap is None or class_indices is None:
+        return {}
+
+    rows = list(all_ap)
+    class_ids = list(class_indices)
+
+    table: Dict[str, float] = {}
+
+    for row_index, raw_class_id in enumerate(class_ids):
+        if row_index >= len(rows):
+            break
+
+        class_id = int(raw_class_id)
+        values = [float(value) for value in list(rows[row_index])]
+
+        if not values:
+            continue
+
+        class_name = (
+            names[class_id]
+            if 0 <= class_id < len(names)
+            else f"class_{class_id}"
+        )
+
+        table[class_name] = sum(values) / len(values)
+
+    return table
 
 # --------------------------------------------------------------------------- #
 # 1) Final test-split evaluation
 # --------------------------------------------------------------------------- #
 
 
-def evaluate_on_test_split(checkpoint: Path, dataset_yaml: Path, imgsz: int):
-    """Evaluate the trained model on the **test** split.
+def evaluate_on_test_split(
+    checkpoint: Path,
+    dataset_yaml: Path,
+    imgsz: int,
+    device: Optional[object] = None,
+    split: str = "test",
+):
+    """Evaluate a checkpoint on the requested dataset split."""
+    if split not in {"train", "val", "test"}:
+        raise ValueError(
+            f"Invalid evaluation split '{split}'. "
+            "Choose train, val or test."
+        )
 
-    Returns the Ultralytics metrics object (``m``), whose ``box`` attribute
-    carries ``map50``, ``map``, ``mp`` (precision), ``mr`` (recall) and
-    ``maps`` (per-class AP50-95).
-    """
     from ultralytics import YOLO
 
     best = YOLO(str(checkpoint))
-    m = best.val(data=str(dataset_yaml), split="test", imgsz=imgsz)
-    return best, m
+    metrics = best.val(
+        data=str(dataset_yaml),
+        split=split,
+        imgsz=imgsz,
+        device=device,
+    )
+    return best, metrics
 
 
 def print_test_report(m) -> Dict[str, float]:
-    """Print the test report and return it as a plain dictionary."""
+    """Print the evaluation report without using Ultralytics' maps property."""
     names = CFG.class_names()
-    maps = list(getattr(m.box, "maps", []) or [])
+    class_ap = per_class_ap(m)
 
-    print("\n" + "=" * 68)
-    print("TEST-SPLIT EVALUATION (held-out split, never used for training)")
+    print("\\n" + "=" * 68)
+    print("EVALUATION RESULTS")
     print("=" * 68)
-    print(f"TEST mAP50: {m.box.map50:.4f}  mAP50-95: {m.box.map:.4f}  "
-          f"P: {m.box.mp:.4f}  R: {m.box.mr:.4f}")
+    print(
+        f"mAP50: {m.box.map50:.4f}  "
+        f"mAP50-95: {m.box.map:.4f}  "
+        f"P: {m.box.mp:.4f}  R: {m.box.mr:.4f}"
+    )
 
-    print(f"\n{'class':<18}{'AP50-95':>10}")
+    print(f"\\n{'class':<18}{'AP50-95':>10}")
     print("-" * 28)
-    for index, name in enumerate(names):
-        value = float(maps[index]) if index < len(maps) else float("nan")
-        print(f"{name:<18}{value:>10.4f}")
+
+    for name in names:
+        value = class_ap.get(name)
+        display_value = float(value) if value is not None else float("nan")
+        print(f"{name:<18}{display_value:>10.4f}")
 
     return {
-        "test_mAP50": float(m.box.map50),
-        "test_mAP50_95": float(m.box.map),
+        "mAP50": float(m.box.map50),
+        "mAP50_95": float(m.box.map),
         "precision": float(m.box.mp),
         "recall": float(m.box.mr),
         "per_class_ap50_95": {
-            name: (float(maps[i]) if i < len(maps) else None)
-            for i, name in enumerate(names)
+            name: class_ap.get(name)
+            for name in names
         },
     }
-
 
 # --------------------------------------------------------------------------- #
 # 2) ONNX export (FP32 + FP16)
 # --------------------------------------------------------------------------- #
 
 
-def export_onnx(best, imgsz: int = CFG.EXPORT_IMGSZ, opset: int = CFG.EXPORT_OPSET):
-    """Export the model to ONNX, in FP32 and in FP16.
+def export_onnx(
+    best,
+    imgsz: int = CFG.EXPORT_IMGSZ,
+    opset: int = CFG.EXPORT_OPSET,
+    device: Optional[object] = None,
+    half: Optional[bool] = None,
+):
+    """Export the model to ONNX, in FP32 and (on CUDA) in FP16.
 
     Ultralytics always writes the file under the name ``best.onnx``; the two
     exports are therefore renamed immediately after being produced, and
     ``best.onnx`` (the canonical file loaded by FastAPI) is restored to the
     FP32 copy afterwards, so the FP16 graph can never overwrite it.
+
+    On a CPU-only machine the FP16 export is skipped instead of failing on a
+    missing ``cuda:0`` device.
     """
     exported: Dict[str, Optional[Path]] = {"fp32": None, "fp16": None}
+    export_device = normalise_device(device)
+    use_half = resolve_half(export_device) if half is None else bool(half)
 
     # --- FP32 ------------------------------------------------------------- #
     fp32_path = best.export(
-        format="onnx", imgsz=imgsz, opset=opset, simplify=True, dynamic=False
+        format="onnx",
+        imgsz=imgsz,
+        opset=opset,
+        simplify=True,
+        dynamic=False,
+        device=export_device,
     )
     if fp32_path:
         source = Path(fp32_path)
@@ -165,21 +257,24 @@ def export_onnx(best, imgsz: int = CFG.EXPORT_IMGSZ, opset: int = CFG.EXPORT_OPS
         print(f"✅ ONNX (FP32) exported: {fp32_target}")
 
     # --- FP16 ------------------------------------------------------------- #
-    fp16_path = best.export(
-        format="onnx",
-        imgsz=imgsz,
-        opset=opset,
-        simplify=True,
-        dynamic=False,
-        half=True,
-        device=0,
-    )
-    if fp16_path:
-        source = Path(fp16_path)
-        target = BEST_ONNX.parent / "best_fp16.onnx"
-        shutil.copyfile(source, target)
-        exported["fp16"] = target
-        print(f"✅ ONNX (FP16) exported: {target}")
+    if use_half:
+        fp16_path = best.export(
+            format="onnx",
+            imgsz=imgsz,
+            opset=opset,
+            simplify=True,
+            dynamic=False,
+            half=True,
+            device=export_device,
+        )
+        if fp16_path:
+            source = Path(fp16_path)
+            target = BEST_ONNX.parent / "best_fp16.onnx"
+            shutil.copyfile(source, target)
+            exported["fp16"] = target
+            print(f"✅ ONNX (FP16) exported: {target}")
+    else:
+        print("ℹ️  ONNX (FP16) skipped: CUDA is not available on this machine.")
 
     # --- Canonical file ---------------------------------------------------- #
     # The FP16 export above rewrites ``best.onnx`` in place (Ultralytics always
@@ -344,12 +439,64 @@ def main() -> int:
     )
     parser.add_argument("--data", default=None, help="Path to dataset.yaml")
     parser.add_argument("--model", default=None, help="Path to best.pt")
-    parser.add_argument("--imgsz", type=int, default=CFG.EXPORT_IMGSZ)
-    parser.add_argument("--opset", type=int, default=CFG.EXPORT_OPSET)
-    parser.add_argument("--benchmark-runs", type=int, default=50)
+    parser.add_argument("--imgsz", type=int, default=None)
+    parser.add_argument("--opset", type=int, default=None)
+    parser.add_argument("--benchmark-runs", type=int, default=None)
+    parser.add_argument(
+        "--split",
+        choices=("train", "val", "test"),
+        default=None,
+        help="Dataset split to evaluate (default: params.yaml or test)",
+    )
+    parser.add_argument(
+        "--device",
+        default=None,
+        help="cpu, 0, cuda:0 or auto (default: auto)",
+    )
+    parser.add_argument(
+        "--params",
+        default="params.yaml",
+        help="YAML file with the pipeline parameters (default: params.yaml)",
+    )
     parser.add_argument("--no-mlflow", action="store_true")
     parser.add_argument("--no-register", action="store_true")
     args = parser.parse_args()
+
+    pipeline_params = load_params(args.params)
+    raw_data = pipeline_params.get("data")
+    raw_eval = pipeline_params.get("evaluate")
+    data_params = raw_data if isinstance(raw_data, dict) else {}
+    eval_params = raw_eval if isinstance(raw_eval, dict) else {}
+    split = str(args.split or eval_params.get("split", "test"))
+
+    if split not in {"train", "val", "test"}:
+        raise ValueError(f"Invalid evaluation split: {split}")
+
+    imgsz = int(
+        args.imgsz
+        or eval_params.get("imgsz")
+        or data_params.get("imgsz")
+        or CFG.EXPORT_IMGSZ
+    )
+    opset = int(args.opset or eval_params.get("opset") or CFG.EXPORT_OPSET)
+    benchmark_runs = int(
+        args.benchmark_runs
+        if args.benchmark_runs is not None
+        else eval_params.get("benchmark_runs", 50)
+    )
+
+    requested_device = args.device
+    val_device = (
+        None
+        if requested_device is None
+        or (isinstance(requested_device, str) and requested_device.lower() in ("", "auto"))
+        else requested_device
+    )
+    export_device = normalise_device(requested_device)
+    print(
+        f"▶️  Evaluation device: {val_device or 'auto'} "
+        f"(export={export_device}, fp16={resolve_half(export_device)})"
+    )
 
     ensure_dirs()
     dataset_yaml = resolve_dataset_yaml(args.data)
@@ -357,20 +504,28 @@ def main() -> int:
 
     from src.models.train import build_train_params
 
-    train_params = build_train_params()
+    train_params = build_train_params(pipeline_params)
 
     # --- 1) test-split evaluation ---------------------------------------- #
-    best, m = evaluate_on_test_split(checkpoint, dataset_yaml, args.imgsz)
+    best, m = evaluate_on_test_split(
+        checkpoint,
+        dataset_yaml,
+        imgsz,
+        device=val_device,
+        split=split,
+    )
     metrics = print_test_report(m)
 
     # --- 2) ONNX export --------------------------------------------------- #
-    exported = export_onnx(best, imgsz=args.imgsz, opset=args.opset)
+    exported = export_onnx(
+        best, imgsz=imgsz, opset=opset, device=export_device
+    )
 
     # --- latency benchmark ------------------------------------------------ #
     benchmark: Dict[str, float] = {}
     if exported.get("fp32"):
         benchmark = benchmark_onnx(
-            exported["fp32"], checkpoint, imgsz=args.imgsz, runs=args.benchmark_runs
+            exported["fp32"], checkpoint, imgsz=imgsz, runs=benchmark_runs
         )
 
     # --- 3) MLflow -------------------------------------------------------- #
@@ -388,13 +543,19 @@ def main() -> int:
     payload = {
         "measured_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
         "dataset_yaml": str(dataset_yaml),
+        "dataset_version": get_param(pipeline_params, "data.dataset_version"),
         "checkpoint": str(checkpoint),
         "base_model": CFG.BASE_MODEL,
-        "imgsz": args.imgsz,
-        "opset": args.opset,
+        "imgsz": imgsz,
+        "opset": opset,
+        "export_device": str(export_device),
+        "params_sha256": params_fingerprint(pipeline_params)
+        if pipeline_params
+        else None,
         "train_params": train_params,
         **metrics,
         "benchmark": benchmark,
+        "evaluated_split": split,
         "onnx_exports": {
             "fp32": str(exported["fp32"]) if exported.get("fp32") else None,
             "fp16": str(exported["fp16"]) if exported.get("fp16") else None,
@@ -416,6 +577,9 @@ __all__ = [
     "print_test_report",
     "export_onnx",
     "benchmark_onnx",
+    "resolve_export_device",
+    "normalise_device",
+    "resolve_half",
     "log_to_mlflow",
     "main",
 ]

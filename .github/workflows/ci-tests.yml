@@ -2,9 +2,9 @@ name: CI - lint, tests and build
 
 on:
   push:
-    branches: [main, master, develop]
+    branches: [main, master, develop, feat/mlops-foundation]
   pull_request:
-    branches: [main, master, develop]
+    branches: [main, master, develop, feat/mlops-foundation]
   workflow_dispatch:
 
 concurrency:
@@ -97,10 +97,25 @@ jobs:
           path: frontend/dist
           if-no-files-found: ignore
 
+  model-quality:
+    name: MLOps - v2 model quality gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout the repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Check the committed v2 test metrics
+        run: python scripts/check_model_quality.py --metrics reports/v2-test-metrics.json
+
   docker:
     name: Docker images build
     runs-on: ubuntu-latest
-    needs: [backend, frontend]
+    needs: [backend, frontend, model-quality]
     steps:
       - name: Checkout the repository
         uses: actions/checkout@v4
