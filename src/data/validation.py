@@ -234,6 +234,7 @@ def validate_dataset(
     report["total_instances"] = total_instances
     return report
 
+
 def validate_raw_dataset(
     source_dir: str | Path,
     split_names: Sequence[str] = SPLIT_NAMES,
@@ -323,7 +324,6 @@ def validate_raw_dataset(
         "total_labels": total_labels,
         "total_instances": total_instances,
     }
-
 
 
 def assert_dataset_valid(report: Dict[str, object]) -> None:

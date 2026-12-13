@@ -187,8 +187,13 @@ def main() -> int:
 
     model = YOLO(base_model)
     start = time.time()
-    results = model.train(data=str(dataset_yaml), project=str(ARTIFACT_DIR / "ultralytics_runs" / "detect"),
-    name=args.name, exist_ok=True, **params)
+    results = model.train(
+        data=str(dataset_yaml),
+        project=str(ARTIFACT_DIR / "ultralytics_runs" / "detect"),
+        name=args.name,
+        exist_ok=True,
+        **params,
+    )
     duration = time.time() - start
 
     metrics = {

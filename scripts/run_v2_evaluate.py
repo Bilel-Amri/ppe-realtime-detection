@@ -14,7 +14,7 @@ V2_ARTIFACT_DIR = (
 os.environ["PPE_ARTIFACT_DIR"] = str(V2_ARTIFACT_DIR)
 os.environ.setdefault("MLFLOW_RUN_NAME", "ppe-yolo11-v2-evaluate")
 
-from src.models.evaluate import main
+from src.models.evaluate import main  # noqa: E402
 
 
 if __name__ == "__main__":

@@ -113,7 +113,6 @@ def resolve_checkpoint(explicit: Optional[str]) -> Path:
     return path
 
 
-
 def per_class_ap(metrics) -> Dict[str, float]:
     """Extract per-class AP50-95 without using Ultralytics' maps property."""
     box = metrics.box
@@ -509,7 +508,12 @@ def main() -> int:
 
     # --- 1) test-split evaluation ---------------------------------------- #
     best, m = evaluate_on_test_split(
-        checkpoint,dataset_yaml,imgsz,device=val_device,split=split,)
+        checkpoint,
+        dataset_yaml,
+        imgsz,
+        device=val_device,
+        split=split,
+    )
     metrics = print_test_report(m)
 
     # --- 2) ONNX export --------------------------------------------------- #

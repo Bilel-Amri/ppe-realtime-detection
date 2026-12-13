@@ -11,8 +11,8 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.params import load_params
-from src.models.evaluate import evaluate_on_test_split, print_test_report
+from src.params import load_params  # noqa: E402
+from src.models.evaluate import evaluate_on_test_split, print_test_report  # noqa: E402
 
 
 def main() -> int:

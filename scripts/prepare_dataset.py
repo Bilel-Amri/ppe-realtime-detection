@@ -46,7 +46,7 @@ from src.data.dataset import (  # noqa: E402
     write_dataset_yaml,
 )
 from src.data.manifest import build_manifest, write_manifest  # noqa: E402
-from src.data.validation import (
+from src.data.validation import (  # noqa: E402
     assert_dataset_valid,
     validate_dataset,
     validate_raw_dataset,

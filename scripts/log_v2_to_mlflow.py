@@ -113,8 +113,6 @@ class PPEYOLOPythonModel(mlflow.pyfunc.PythonModel):
 
     def predict(self, context, model_input, params=None):
         import json
-        import pandas as pd
-
         if not isinstance(model_input, pd.DataFrame):
             raise TypeError("Input must be a pandas DataFrame.")
 

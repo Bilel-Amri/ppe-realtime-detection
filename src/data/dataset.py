@@ -416,7 +416,7 @@ def augment_train_split(
         if not source_label.is_file():
             raise FileNotFoundError(
                 f"Materialized source label not found: {source_label}"
-        )
+            )
 
         entries = parse_label_file(source_label)
 
