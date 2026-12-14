@@ -45,7 +45,7 @@ COPY backend/ /app/backend/
 # the loader falls back to these copies instead of the COCO model.
 COPY models/best.onnx models/best.pt models/metrics.json /app/models/
 
-RUN mkdir -p /app/artifacts /app/data && chown -R appuser:appuser /app
+RUN mkdir -p /app/artifacts /app/data /app/monitoring/data && chown -R appuser:appuser /app
 
 USER appuser
 

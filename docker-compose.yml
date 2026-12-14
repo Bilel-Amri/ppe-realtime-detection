@@ -1,15 +1,3 @@
-# --------------------------------------------------------------------------- #
-# Orchestration of the PPE detection stack.
-#
-#   docker compose up --build
-#
-#   frontend  -> http://localhost:8080   (React + nginx, proxies /api)
-#   backend   -> http://localhost:8000   (FastAPI + Swagger on /docs)
-#   mlflow    -> http://localhost:5000   (tracking UI + Model Registry)
-#
-# The PostgreSQL service is **not optional**: the MLflow Model Registry
-# requires a SQL backend store, the local file store does not support it.
-# --------------------------------------------------------------------------- #
 
 name: ppe-realtime-detection
 
@@ -25,11 +13,14 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-mlflow} -d ${POSTGRES_DB:-mlflow}"]
+      test:
+        - CMD-SHELL
+        - pg_isready -U ${POSTGRES_USER:-mlflow} -d ${POSTGRES_DB:-mlflow}
       interval: 10s
       timeout: 5s
       retries: 5
-    networks: [ppe]
+    networks:
+      - ppe
 
   mlflow:
     image: ghcr.io/mlflow/mlflow:v2.16.2
@@ -38,9 +29,6 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-    # The official image does not ship a PostgreSQL driver: it is installed on
-    # the fly, exactly like the reference compose file of the MLflow project
-    # (mlflow/mlflow -> docker-compose/docker-compose.yml).
     command:
       - /bin/bash
       - -c
@@ -59,12 +47,18 @@ services:
     volumes:
       - mlflow_artifacts:/mlflow/artifacts
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health')"]
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:5000/health')"
       interval: 15s
       timeout: 5s
       start_period: 60s
       retries: 10
-    networks: [ppe]
+    networks:
+      - ppe
+
 
   backend:
     build:
@@ -81,17 +75,16 @@ services:
       PPE_IOU: ${PPE_IOU:-0.45}
       PPE_MLFLOW_TRACKING_URI: http://mlflow:5000
       PPE_ARTIFACT_DIR: /app/artifacts
+      PPE_PREDICTION_LOG_PATH: /app/monitoring/data/predictions.jsonl
     ports:
       - "${BACKEND_PORT:-8000}:8000"
     volumes:
-      # The trained artefacts are mounted from the host when they exist: the
-      # image stays small and the weights are not duplicated in every container.
       - ./artifacts:/app/artifacts:ro
-      # Committed weights + metrics, used when artifacts/ is absent (fresh
-      # clone). They are also baked into the image; the mount keeps them in
-      # sync with the checkout without rebuilding.
       - ./models:/app/models:ro
-    networks: [ppe]
+      - ./monitoring/data:/app/monitoring/data
+    networks:
+      - ppe
+
 
   frontend:
     build:
@@ -105,7 +98,50 @@ services:
       - backend
     ports:
       - "${FRONTEND_PORT:-8080}:80"
-    networks: [ppe]
+    networks:
+      - ppe
+
+  prometheus:
+    image: prom/prometheus:v3.13.7
+    container_name: ppe-prometheus
+    restart: unless-stopped
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=15d"
+      - "--web.enable-lifecycle"
+    ports:
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    depends_on:
+      backend:
+        condition: service_started
+    networks:
+      - ppe
+
+  grafana:
+    image: grafana/grafana:13.4.0
+    container_name: ppe-grafana
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD in .env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_SERVER_ROOT_URL: http://localhost:${GRAFANA_PORT:-3000}/
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      prometheus:
+        condition: service_started
+    networks:
+      - ppe
 
 networks:
   ppe:
@@ -114,3 +150,5 @@ networks:
 volumes:
   postgres_data:
   mlflow_artifacts:
+  prometheus_data:
+  grafana_data:

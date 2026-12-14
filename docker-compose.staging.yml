@@ -1,0 +1,49 @@
+
+name: ppe-realtime-staging
+
+services:
+  backend:
+    image: ghcr.io/bilel-amri/ppe-backend:staging
+    container_name: ppe-staging-backend
+    restart: unless-stopped
+    environment:
+      PPE_BACKEND: onnx
+      PPE_CONF: "0.25"
+      PPE_IOU: "0.45"
+      PPE_ARTIFACT_DIR: /app/artifacts
+      PPE_PREDICTION_LOG_PATH: /app/monitoring/data/predictions.jsonl
+    ports:
+      - "127.0.0.1:18000:8000"
+    volumes:
+      - staging_prediction_data:/app/monitoring/data
+    healthcheck:
+      test:
+        - CMD
+        - curl
+        - -fsS
+        - http://localhost:8000/health
+      interval: 15s
+      timeout: 5s
+      start_period: 45s
+      retries: 5
+    networks:
+      - staging
+
+  frontend:
+    image: ghcr.io/bilel-amri/ppe-frontend:staging
+    container_name: ppe-staging-frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:18080:80"
+    networks:
+      - staging
+
+networks:
+  staging:
+    driver: bridge
+
+volumes:
+  staging_prediction_data:
