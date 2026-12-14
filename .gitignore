@@ -100,3 +100,14 @@ Thumbs.db
 
 # Future MLOps candidate artifacts — managed by DVC
 artifacts/experiments/ppe-yolo11-v2/
+
+
+
+# --------------------------------------------------------------------------- #
+# Runtime monitoring data and generated reports
+# --------------------------------------------------------------------------- #
+
+monitoring/data/*.jsonl
+monitoring/data/production_monitoring_start.txt
+monitoring/reports/*.html
+monitoring/reports/*.json

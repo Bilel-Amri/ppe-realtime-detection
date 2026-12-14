@@ -18,3 +18,5 @@ onnxruntime==1.19.2
 # Experiment tracking (the API only reads the metrics file, but the package
 # is needed by the training scripts that run in the same environment).
 mlflow==2.16.2
+# Monitoring
+prometheus-client==0.26.0
