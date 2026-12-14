@@ -1,343 +1,525 @@
-# PPE Detection — Real-time Object Detection with YOLO11 (Axe 3)
+<div align="center">
 
-> **Module project — Deep Learning Avancé / MLOps**
-> Industrialisation of a computer-vision solution: YOLO11 fine-tuned for
-> Personal Protective Equipment (PPE) on construction sites, served by a
-> FastAPI backend and a React frontend, with a complete MLOps cycle
-> (DVC → MLflow → ONNX → Docker Compose → GitHub Actions).
+# PPE Real-Time Detection
 
-| | |
-|---|---|
-| **Dataset** | Construction Site Safety (Roboflow / Kaggle) — 10 classes |
-| **Model** | YOLO11n (Ultralytics), fine-tuned, 640×640 |
-| **Backend** | FastAPI + Pydantic + ONNX Runtime (async, OpenAPI at `/docs`) |
-| **Frontend** | React 18 + Vite + TailwindCSS (drag & drop, gallery, webcam) |
-| **MLOps** | DVC, MLflow (+ Model Registry), ONNX FP32/FP16, Docker Compose, GitHub Actions |
+### From computer-vision inference to a reproducible, deployable and observable MLOps system.
+
+A construction-site safety solution that detects Personal Protective Equipment (PPE) with a fine-tuned **YOLO11n** model, serves predictions through **FastAPI + ONNX Runtime**, and operationalizes the model lifecycle with **DVC, MLflow, Docker, GitHub Actions, Evidently, Prometheus and Grafana**.
+
+<p>
+  <a href="https://github.com/Bilel-Amri/ppe-realtime-detection/actions/workflows/ci-tests.yml?query=branch%3Afeat%2Fmlops-foundation">
+    <img src="https://github.com/Bilel-Amri/ppe-realtime-detection/actions/workflows/ci-tests.yml/badge.svg?branch=feat%2Fmlops-foundation" alt="CI status" />
+  </a>
+  <img src="https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white" alt="Python 3.11" />
+  <img src="https://img.shields.io/badge/Computer%20Vision-YOLO11-111827" alt="YOLO11" />
+  <img src="https://img.shields.io/badge/Inference-ONNX%20Runtime-005CED" alt="ONNX Runtime" />
+  <img src="https://img.shields.io/badge/MLOps-DVC%20%7C%20MLflow-7B61FF" alt="DVC and MLflow" />
+  <img src="https://img.shields.io/badge/Monitoring-Evidently%20%7C%20Prometheus%20%7C%20Grafana-E6522C" alt="Monitoring stack" />
+</p>
+
+[Repository](https://github.com/Bilel-Amri/ppe-realtime-detection) ·
+[GitHub Actions](https://github.com/Bilel-Amri/ppe-realtime-detection/actions) ·
+[Latest verified CI run](https://github.com/Bilel-Amri/ppe-realtime-detection/actions/runs/49219497530)
+
+</div>
 
 ---
 
-## 1. Quick start
+## The project in 30 seconds
 
-### 1.1 Run the whole stack (one command)
+Construction sites are dynamic environments where missing or incorrectly worn protective equipment can create serious risks. This project turns PPE detection into an **end-to-end ML product**, rather than stopping at a notebook or a trained checkpoint.
 
-```bash
-git clone <your-repo> ppe-realtime-detection
-cd ppe-realtime-detection
-cp .env.example .env
-docker compose up --build
+A user uploads an image through a React interface. The FastAPI service validates the request, runs the fine-tuned model through ONNX Runtime, and returns detections with class labels, confidence scores, bounding boxes and inference timing. The surrounding MLOps platform tracks datasets and experiments, evaluates candidate models, packages the application, deploys a staging build, and monitors application behaviour and input-data drift.
+
+> **Project focus:** reproducibility, controlled model promotion, optimized inference, automated delivery and operational observability.
+
+## At a glance
+
+| Area | Implementation |
+|---|---|
+| Use case | PPE object detection for construction-site imagery |
+| Dataset | Construction Site Safety dataset, 10 detection classes |
+| Detection model | Fine-tuned Ultralytics YOLO11n, 640 × 640 input |
+| API | FastAPI, Pydantic and OpenAPI/Swagger |
+| Inference | ONNX Runtime; production inference path uses the V1 ONNX model |
+| User interface | React, Vite and Tailwind CSS |
+| Dataset and pipeline versioning | DVC with an Amazon S3 remote |
+| Experiment tracking | MLflow Tracking and Model Registry, backed by PostgreSQL |
+| Model evaluation | Validation and held-out test evaluation, benchmark artifacts and quality gates |
+| Orchestration | Prefect for controlled preparation, verification, evaluation and monitoring tasks |
+| Packaging and delivery | Docker Compose, GitHub Actions and GitHub Container Registry |
+| Monitoring | Prediction metadata, Evidently, Prometheus, Pushgateway and Grafana |
+
+**Detection classes:** Hardhat, Mask, No Hardhat, No Mask, No Safety Vest, Person, Safety Cone, Safety Vest, Machinery and Vehicle.
+
+## Product and system architecture
+
+```mermaid
+flowchart LR
+    U[User / image] --> UI[React frontend]
+    UI -->|multipart image request| API[FastAPI service]
+    API --> PRE[Image validation and preprocessing]
+    PRE --> ONNX[YOLO11n ONNX model]
+    ONNX --> RT[ONNX Runtime]
+    RT --> RES[Detections: classes, scores, boxes, latency]
+    RES --> UI
+
+    API --> LOG[Structured prediction metadata]
+    LOG --> EVI[Evidently drift analysis]
+    EVI -->|drift metrics| PG[Prometheus Pushgateway]
+    PG --> PROM[Prometheus]
+    API -->|/metrics| PROM
+    PROM --> GRAF[Grafana dashboards and alerts]
 ```
 
-| Service | URL | What it is |
+### Prediction path
+
+1. The React application accepts an uploaded image, a sample-gallery image or a webcam capture.
+2. FastAPI validates the incoming request and applies the configured confidence and IoU thresholds.
+3. The inference layer loads the fine-tuned ONNX model and executes it with ONNX Runtime.
+4. The API returns structured detections, including class, confidence, bounding-box coordinates, image dimensions and inference time.
+5. The frontend renders the boxes and presents the prediction information to the user.
+6. The backend records derived prediction metadata for monitoring; the monitoring log is not intended to store uploaded image bytes.
+
+## Application capabilities
+
+### Computer-vision experience
+
+- Image upload with drag-and-drop support.
+- Sample-image gallery for repeatable demonstrations.
+- Webcam capture and browser-side presentation of inference results.
+- Per-detection labels, confidence scores and bounding boxes.
+- Configurable confidence and IoU thresholds.
+- Server-side inference timing and client round-trip timing.
+- FastAPI health and model-metadata endpoints.
+
+### API surface
+
+| Method | Endpoint | Purpose |
 |---|---|---|
-| Frontend | <http://localhost:8080> | React application (upload / gallery / webcam) |
-| API | <http://localhost:8000> | FastAPI |
-| Swagger | <http://localhost:8000/docs> | Interactive OpenAPI documentation |
-| MLflow | <http://localhost:5000> | Tracking UI + Model Registry |
+| `GET` | `/health` | Service health and loaded-model status |
+| `GET` | `/model/metadata` | Model identity, configuration and available metadata |
+| `POST` | `/predict` | Run inference and return structured detections |
+| `POST` | `/predict/visualize` | Return an annotated image |
+| `GET` | `/samples` | List available demonstration images |
+| `GET` | `/samples/{name}` | Retrieve a sample image |
+| `GET` | `/metrics` | Expose backend metrics for Prometheus |
 
-> **No model yet?** The API starts anyway: it falls back to the COCO
-> pre-trained `yolo11n.pt` and advertises it honestly through
-> `model_kind = "coco-fallback"` in `/model/metadata`. The application is
-> therefore demonstrable from the very first `docker compose up`.
+Interactive API documentation is available at `/docs` when the backend is running.
 
-### 1.2 Run it locally (without Docker)
-
-```bash
-bash scripts/bootstrap.sh          # venv + dependencies + DVC init
-source .venv/bin/activate
-
-python -m src.models.train          # fine-tuning (GPU recommended)
-python -m src.models.evaluate       # test split + ONNX export + MLflow
-
-uvicorn backend.app.main:app --reload --port 8000
-cd frontend && npm install && npm run dev
-```
-
-### 1.3 Check the installation
-
-```bash
-python scripts/verify_project.py
-```
-
-The script reports, item by item, what is installed, what is missing and how
-to fix it.
-
----
-
-## 2. The pipeline, end to end
-
-```
-Kaggle / Roboflow
-        │  scripts/download_dataset.py
-        ▼
-   data/raw/css-data                       (raw, versioned by DVC)
-        │  scripts/prepare_dataset.py
-        │    • stratified re-split (class-proportional)
-        │    • rebalancing of the rare classes (flip + brightness)
-        ▼
-   data/processed/css-ppe + dataset.yaml
-        │  python -m src.models.train          (YOLO11n, MLflow tracking)
-        ▼
-   artifacts/runs/.../best.pt
-        │  python -m src.models/evaluate
-        │    • test-split evaluation  → artifacts/metrics.json
-        │    • ONNX export FP32 + FP16
-        │    • MLflow logging + Model Registry
-        ▼
-   best.onnx  ──►  FastAPI (ONNX Runtime)  ──►  React (canvas + bars)
-```
-
-Every arrow is one command, and every command is idempotent.
-
----
-
-## 3. Results
-
-### 3.1 What has been measured
-
-These are the **validation-split** metrics of the reference training run
-(yolo11n, 30 epochs, batch 12, 640×640, one T4), taken from the run registry
-of `notebooks/training_yolo11_ppe.ipynb`:
-
-| Metric | Value |
-|---|---|
-| mAP@0.5 | **0.707** |
-| mAP@0.5:0.95 | **0.467** |
-| Precision | **0.836** |
-| Recall | **0.629** |
-| Training time | 1211.9 s |
-
-### 3.2 What has **not** been measured yet
-
-The **test-split** metrics (the ones that matter for the final evaluation)
-are produced by `python -m src.models/evaluate.py` and written to
-`artifacts/metrics.json`. They are deliberately **not** quoted here: no
-number appears in this repository, in the API or in the report unless it was
-actually computed on the held-out test split.
-
-The same rule applies to the latency figures: they are measured by
-`benchmark_onnx()` (median and p90, ONNX Runtime vs PyTorch, with a
-warm-up) and written to `artifacts/benchmark.json`.
-
-### 3.3 How to read the metrics from the running application
-
-`GET /model/metadata` returns the content of `artifacts/metrics.json`; the
-frontend displays it in the "Session" panel. If the file is absent, the
-metrics are simply empty — the application never invents a number.
-
----
-
-## 4. API
-
-| Method | Path | Description |
-|---|---|---|
-| `GET` | `/health` | Server state, GPU, loaded model and version |
-| `GET` | `/model/metadata` | Architecture, label map, measured metrics |
-| `POST` | `/predict` | Structured JSON prediction (`multipart/form-data`) |
-| `POST` | `/predict/visualize` | Annotated PNG (boxes, labels, confidence) |
-| `GET` | `/samples` | List of the gallery images |
-| `GET` | `/samples/{name}` | One gallery image |
-
-**Error contract**
-
-| Code | When |
-|---|---|
-| `400` | The uploaded payload is not a decodable image |
-| `413` | The upload exceeds 15 MB |
-| `422` | The `conf` / `iou` query parameters are out of range |
-| `503` | The model is not instantiated yet |
-
-```bash
-curl -X POST http://localhost:8000/predict \
-     -F "file=@site.jpg" \
-     -F "conf=0.3" | jq
-```
-
-```json
-{
-  "detections": [
-    {
-      "class_id": 0,
-      "label": "Hardhat",
-      "confidence": 0.91,
-      "bbox": { "x1": 10.0, "y1": 12.0, "x2": 60.0, "y2": 80.0,
-                "width": 50.0, "height": 68.0 }
-    }
-  ],
-  "count": 1,
-  "inference_time_ms": 12.34,
-  "image_size": { "width": 320, "height": 240 },
-  "model_kind": "ppe-finetuned",
-  "conf_threshold": 0.25,
-  "iou_threshold": 0.45
-}
-```
-
----
-
-## 5. Frontend
-
-* **Drag & drop** (or click, or paste with `Ctrl+V`) to analyse an image;
-* **Sample gallery**: one click on a pre-loaded image;
-* **Webcam**: single capture or continuous inference (one frame every 600 ms);
-* **Bounding boxes** drawn on a canvas, one colour per class (the colour
-  palette is shared with the backend, so the PNG and the canvas agree);
-* **Confidence bars** animated per class;
-* **Latency** measured twice: server-side (`inference_time_ms`) and
-  client-side (round trip).
-
----
-
-## 6. MLOps
-
-| Tool | Usage |
-|---|---|
-| **DVC** | `dvc.yaml` declares the three stages (prepare → train → evaluate). `data/` and the weights never enter Git. |
-| **MLflow** | Parameters, metrics, per-class AP and artefacts are logged; the model is registered in the **Model Registry** (stage `Staging`). |
-| **ONNX** | FP32 and FP16 exports, `opset=12`, `simplify=True`, static shape. The API serves the ONNX graph through ONNX Runtime. |
-| **Docker Compose** | 4 services: `frontend`, `backend`, `mlflow`, `postgres` (a SQL store is **required** by the Model Registry). |
-| **GitHub Actions** | `ci-tests.yml` (flake8, black, pytest, ESLint, vite build, image build) and `docker-build.yml` (publish on tag). |
-
-```bash
-dvc init && dvc remote add -d local ../dvc_store
-dvc repro                          # runs the whole pipeline
-bash scripts/launch_mlflow.sh      # tracking server + registry
-```
-
----
-
-## 7. Project structure
-
-```
-ppe-realtime-detection/
-├── .github/workflows/       ci-tests.yml, docker-build.yml
-├── backend/
-│   ├── app/                 main.py, schemas.py, inference.py, samples/
-│   ├── tests/               test_api.py, conftest.py
-│   └── Dockerfile           multi-stage build
-├── frontend/
-│   ├── src/components/      Dropzone, BoundingBoxCanvas, ConfidenceBars,
-│   │                        SampleGallery, WebcamPanel, LatencyBadge, StatsPanel
-│   ├── src/services/        api.js, palette.js
-│   └── Dockerfile           build + nginx
-├── src/
-│   ├── config.py            single source of truth (classes, hyper-parameters)
-│   ├── data/dataset.py      stratification, rebalancing, dataset.yaml
-│   ├── models/              train.py, evaluate.py
-│   ├── inference/           predictor.py, onnx_detector.py (decode + NMS)
-│   └── utils/viz.py         letterbox, drawing, colour map
-├── scripts/                 download, prepare, extract samples, verify, bootstrap
-├── notebooks/               the training notebook (corrected)
-├── tests_local/             offline test suite (no GPU needed)
-├── data/                    raw/ + processed/ (versioned by DVC)
-├── artifacts/               best.pt, best.onnx, metrics.json
-├── docker-compose.yml
-├── dvc.yaml
-└── README.md
-```
-
----
-
-## 8. Tests
-
-```bash
-pytest backend/tests -v          # 26 API tests (needs the dependencies)
-python tests_local/_minipytest.py        # 17 core tests, no GPU needed
-python tests_local/check_backend_wiring.py  # 21 API wiring checks
-node tests_local/check_frontend.js         # frontend static checks
-```
-
-`tests_local/` was written so that the logic can be verified **without a
-GPU and without a network**: the ONNX decoding and the NMS are pure NumPy
-functions, and the API wiring is checked against minimal stubs.
-
----
-
-## 9. Two corrections applied to the original notebook
-
-Both are documented in the report and defended during the defence:
-
-1. **The re-split is now really stratified.** The original notebook filled
-   `train` first and then `valid` and `test`; the rare classes ("Safety
-   Cone", "Vehicle") ended up concentrated in `train` and almost absent from
-   the test split, which makes a test metric meaningless. The new algorithm
-   distributes the classes from the rarest to the most common, proportionally
-   to the split sizes, and guarantees at least one image of a rare class per
-   split.
-
-2. **The 90° rotation was removed from the augmentation.** A 90° rotation
-   invalidates every bounding box, and the label file was copied unchanged:
-   the boxes no longer matched the pixels. Only geometry-preserving
-   transforms are used now (horizontal flip, with `cx → 1 - cx` applied to
-   the labels, and a photometric brightness change).
-
----
-
-## 10. Reference
-
-```bibtex
-@misc{construction-site-safety_dataset,
-  title  = {Construction Site Safety Dataset},
-  type   = {Open Source Dataset},
-  author = {Roboflow Universe Projects},
-  howpublished = {\url{https://universe.roboflow.com/roboflow-universe-projects/construction-site-safety}},
-  year   = {2023}
-}
-```
-
-Dataset: [Kaggle — construction-site-safety-image-dataset-roboflow](https://www.kaggle.com/datasets/snehilsanyal/construction-site-safety-image-dataset-roboflow) ·
-Framework: [Ultralytics YOLO11](https://docs.ultralytics.com/models/yolo11/)
-## PPE v2 MLOps workflow
-
-### Training and artifact lifecycle
-
-- Dataset preparation is defined as the DVC `prepare` stage and is orchestrated by Prefect.
-- PPE v2 training is deliberately performed in Google Colab on a GPU. The local Prefect flow never invokes the DVC `train` stage, preventing accidental CPU retraining.
-- The Colab checkpoint, validation metrics, test metrics, benchmark, and ONNX exports are tracked as DVC outputs.
-- MLflow stores the v2 training, validation, and test runs. `PPE-YOLO11` version 2 is registered as a candidate; version 1 remains in Staging.
-
-### Run the Prefect flow
-
-Prefect is kept in a separate virtual environment because the current Prefect
-release requires a newer Pydantic version than the backend pins. This preserves
-the existing project `.venv` and its tested FastAPI/MLflow dependencies.
+Example request from Windows PowerShell or CMD:
 
 ```cmd
-if not exist "%USERPROFILE%\.venvs" mkdir "%USERPROFILE%\.venvs"
-python -m venv "%USERPROFILE%\.venvs\ppe-prefect"
-"%USERPROFILE%\.venvs\ppe-prefect\Scripts\python.exe" -m pip install -r requirements-orchestration.txt
+curl.exe -X POST -F "file=@backend/app/samples/sample_01.jpg" http://localhost:8000/predict
 ```
 
-Run the fast workflow (DVC preparation, artifact verification, and test-metric quality gate):
+A prediction response contains a `detections` collection, a detection count, `inference_time_ms`, image dimensions, model information and the thresholds used for inference.
 
-```cmd
-"%USERPROFILE%\.venvs\ppe-prefect\Scripts\python.exe" orchestration\prefect_flow.py
+## Model lifecycle and evaluation
+
+This project deliberately separates the model used by the application from a newly trained candidate. It avoids replacing a working inference artifact merely because a newer experiment exists.
+
+| Model | Registry version | Current role |
+|---|---:|---|
+| PPE V1 | `1` | Existing application model; MLflow registry stage `Staging` |
+| PPE V2 | `2` | Evaluated candidate; not promoted automatically |
+
+**V1 remains the deployed inference model. V2 is a candidate.** The MLflow stage named `Staging` is a Model Registry state; it is distinct from the separate Docker Compose staging environment.
+
+### PPE V2 — held-out test results
+
+The committed V2 test-metric snapshot records evaluation on **140 test images containing 885 annotated instances**.
+
+| Metric | V2 test result |
+|---|---:|
+| Precision | **0.8558** |
+| Recall | **0.5974** |
+| mAP@0.5 | **0.7202** |
+| mAP@0.5:0.95 | **0.5046** |
+
+Source: [`reports/v2-test-metrics.json`](reports/v2-test-metrics.json), generated from the DVC-tracked V2 test evaluation artifact.
+
+These values describe V2's held-out test evaluation. The historical V1 metrics were produced using a different split, so they are **not a controlled, same-split comparison** and should not be used to claim that V2 is better or worse than V1.
+
+### Model-quality gate
+
+The CI workflow validates the committed V2 test-metric snapshot before the staging-image job can run. The current configured minimums are:
+
+| Metric | Minimum required |
+|---|---:|
+| mAP@0.5 | `0.70` |
+| mAP@0.5:0.95 | `0.48` |
+| Precision | `0.80` |
+| Recall | `0.55` |
+
+The quality gate checks the recorded evaluation result; it does not train a model and it does not promote V2 into the production inference path.
+
+## MLOps lifecycle
+
+```mermaid
+flowchart TD
+    DS[Source dataset] --> PREP[DVC: prepare]
+    PREP --> DATA[Versioned processed dataset]
+    DATA --> GPU[YOLO11n V2 training on Colab GPU]
+    GPU --> CKPT[Checkpoint and training artifacts]
+    CKPT --> DVC[DVC: track artifacts in S3]
+    CKPT --> MLF[MLflow: runs, metrics and registry]
+    CKPT --> EVAL[DVC: evaluate and export ONNX]
+    EVAL --> TEST[DVC: held-out test evaluation]
+    TEST --> GATE[Model-quality gate]
+    GATE --> CI[GitHub Actions]
+    CI --> IMG[Build and publish staging images]
+    IMG --> STAGE[Docker Compose staging]
 ```
 
-To reuse the already-prepared dataset without invoking DVC preparation:
+### DVC — dataset and pipeline versioning
+
+DVC tracks the data and model artifacts that should not be stored as ordinary Git blobs. The project pipeline is defined in [`dvc.yaml`](dvc.yaml) and currently contains four stages:
+
+| Stage | Responsibility |
+|---|---|
+| `prepare` | Validate, split and prepare the V2 dataset |
+| `train` | Train the V2 YOLO11n model and track its outputs |
+| `evaluate` | Evaluate the trained checkpoint and export ONNX artifacts |
+| `test` | Evaluate the candidate on the held-out test split |
+
+The processed V2 dataset contains **2,831 images**. The DVC remote is backed by Amazon S3. The S3 bucket and AWS credentials are environment-specific and must be configured by each user; credentials are not stored in this repository.
+
+Useful commands:
 
 ```cmd
+.venv\Scripts\dvc.exe status
+.venv\Scripts\dvc.exe dag
+.venv\Scripts\dvc.exe remote list
+.venv\Scripts\dvc.exe status -c
+```
+
+If the DVC remote is not configured in a fresh local clone, configure your own remote and AWS authentication before pulling artifacts:
+
+```cmd
+.venv\Scripts\dvc.exe remote add -d s3remote s3://YOUR_DVC_BUCKET
+.venv\Scripts\dvc.exe pull
+```
+
+If `s3remote` already exists, do not add it again. Use `dvc remote list` to inspect the configured remote first.
+
+### MLflow — experiment tracking and model registry
+
+MLflow is used to:
+
+- Record experiment runs, parameters and metrics.
+- Keep evaluation and benchmark artifacts associated with their runs.
+- Register model versions and make model lineage inspectable.
+- Keep the V1 deployed model separate from the V2 candidate.
+
+The tracking server uses PostgreSQL as its backend store and a Docker volume for MLflow artifacts.
+
+### Remote training and controlled orchestration
+
+V2 training is performed on a remote GPU runtime (Google Colab), not on the local Windows machine. The local Prefect flow intentionally does **not** permit the DVC `train` stage. It can run preparation, verify previously generated artifacts, apply the test-metric quality gate, optionally recompute evaluation using the existing checkpoint, and generate the Evidently report.
+
+This separation prevents an accidental local CPU retraining run and prevents automatic model promotion.
+
+For an existing Windows development setup with the Prefect and Evidently environments installed, the flow can be launched with:
+
+```cmd
+set EVIDENTLY_PYTHON=%CD%\.venv-monitoring\Scripts\python.exe
 "%USERPROFILE%\.venvs\ppe-prefect\Scripts\python.exe" orchestration\prefect_flow.py --skip-prepare
 ```
 
-To additionally rerun validation and test evaluation on the local machine (no model training):
+Remove `--skip-prepare` when you explicitly want the flow to run the DVC `prepare` stage. The flow never launches training.
 
-```cmd
-"%USERPROFILE%\.venvs\ppe-prefect\Scripts\python.exe" orchestration\prefect_flow.py --recompute-evaluation
+## CI/CD and staging delivery
+
+The main GitHub Actions workflow is [`ci-tests.yml`](.github/workflows/ci-tests.yml). On pushes and pull requests to the configured development branches, it runs:
+
+1. **Backend — lint and tests:** Python linting, API tests, offline core tests and backend-wiring checks.
+2. **Frontend — lint and build:** ESLint, production build and static source checks.
+3. **MLOps — V2 model quality gate:** validates `reports/v2-test-metrics.json` against the configured thresholds.
+4. **Docker images — build and publish staging:** builds backend and frontend images; on a push to `feat/mlops-foundation`, publishes the staging images to GitHub Container Registry after the required checks pass.
+
+The separate [`docker-build.yml`](.github/workflows/docker-build.yml) workflow provides a manual Docker image build validation without publishing images.
+
+### Verified delivery checkpoint
+
+Commit [`5c3bbfe`](https://github.com/Bilel-Amri/ppe-realtime-detection/commit/5c3bbfe) — `feat: finalize PPE monitoring and drift alerting` — has a **successful GitHub Actions run**, including backend checks, frontend checks, the V2 quality gate, and the Docker staging-image job.
+
+[Open the successful run](https://github.com/Bilel-Amri/ppe-realtime-detection/actions/runs/49219497530).
+
+### Staging images
+
+The staging Compose file uses:
+
+```text
+ghcr.io/bilel-amri/ppe-backend:staging
+ghcr.io/bilel-amri/ppe-frontend:staging
 ```
 
-The default run consumes the evaluation outputs produced by the Colab GPU workflow. The optional evaluation mode may take longer on a CPU-only machine.
+The local staging environment is separate from the main Compose environment and exposes its services on ports `18000` and `18080`.
 
-### Model quality gate
+## Monitoring and observability
 
-`scripts/check_model_quality.py` enforces minimum test-set thresholds:
+The monitoring design combines application telemetry with statistical monitoring of prediction-derived input features.
 
-| Metric | Minimum |
+### Prediction metadata
+
+The backend writes structured JSON Lines records to:
+
+```text
+monitoring/data/predictions.jsonl
+```
+
+The log records derived operational and prediction attributes such as model identity, inference backend, image dimensions, image brightness/contrast statistics, inference duration, detection counts, class counts and confidence summaries. It is used for monitoring and is not a raw-image archive.
+
+### Evidently — data drift
+
+The drift workflow compares a reference set with eligible current prediction records. It monitors features such as:
+
+- Image width, height, aspect ratio and luminance statistics.
+- Number of detections and unique detected classes.
+- Confidence summaries.
+- Per-class detection counts.
+
+The generated reports are written to:
+
+```text
+monitoring/reports/data_drift.html
+monitoring/reports/data_drift.json
+```
+
+The current recorded demonstration snapshot is:
+
+| Item | Snapshot |
 |---|---:|
-| mAP50 | 0.70 |
-| mAP50-95 | 0.48 |
-| Precision | 0.80 |
-| Recall | 0.55 |
+| Reference observations | `140` |
+| Eligible current observations | `38` |
+| Drifted monitored features | `15 / 17` |
+| Drift share | **88.24%** |
+| Per-feature PSI threshold | `0.1` |
+| Minimum reference/current samples | `100 / 30` |
 
-`reports/v2-test-metrics.json` is a small, Git-tracked snapshot of the DVC test metrics. It allows GitHub Actions to run the quality gate without AWS credentials or downloading the DVC cache. When a new test evaluation is accepted, update this snapshot from `artifacts/experiments/ppe-yolo11-v2/metrics-test.json` before committing.
+**Interpretation matters:** the reference observations were generated by scoring held-out test images with the V1 ONNX model. The current sample includes controlled validation-image replay; it is not verified real customer traffic. The 88.24% figure means that 15 of 17 monitored features were classified as drifted under the configured statistical test. It does **not** mean that 88.24% of predictions are wrong, nor does it prove a drop in model accuracy or concept drift.
 
-The GitHub Actions workflow runs linting, backend tests, frontend build, the v2 model-quality gate, and Docker image builds on `feat/mlops-foundation` as well as the main development branches.
+### Prometheus and Pushgateway
+
+Prometheus scrapes:
+
+- The FastAPI backend at `/metrics`.
+- The Pushgateway, which receives drift metrics published by the host-side monitoring script.
+
+The configured scrape and evaluation intervals are 15 seconds. The drift publisher exposes metrics including drift share, drifted-feature count, monitoring readiness, successful computation state, sample counts and report timestamp.
+
+### Alert rules
+
+The Prometheus rule file is [`monitoring/prometheus/alerts.yml`](monitoring/prometheus/alerts.yml).
+
+| Alert | Condition | Severity |
+|---|---|---|
+| `PPEDataDriftDetected` | Drift share is at least 50% and a valid computation is available | Warning |
+| `PPEMonitoringInsufficientData` | Minimum current sample requirement is not met | Warning |
+| `PPEDataDriftReportStale` | No report timestamp exists or the report is older than 24 hours | Warning |
+| `PPEPushgatewayUnavailable` | Prometheus cannot scrape Pushgateway | Critical |
+
+### Grafana dashboard
+
+The provisioned **PPE Detection - MLOps Monitoring** dashboard brings together service availability, HTTP request/error rates, latency, prediction activity, inference metrics, backend resource usage and feature-level drift indicators.
+
+## Run the project locally (Windows)
+
+### Prerequisites
+
+- Windows 10/11.
+- Git.
+- Docker Desktop with Docker Compose v2.
+- Python 3.11 for local scripts and tests.
+- Node.js 20 for frontend development (not required when using the prebuilt Docker frontend).
+- AWS credentials and access to the configured DVC S3 bucket only when pulling DVC-managed data/artifacts.
+
+### 1. Clone the project
+
+```cmd
+git clone --branch feat/mlops-foundation --single-branch https://github.com/Bilel-Amri/ppe-realtime-detection.git
+cd ppe-realtime-detection
+```
+
+### 2. Create your local environment file
+
+```cmd
+copy .env.example .env
+notepad .env
+```
+
+The Compose stack requires a Grafana admin password. Add these local settings to `.env` (and change the sample database password for your own environment):
+
+```dotenv
+POSTGRES_PASSWORD=change-this-local-database-password
+GRAFANA_ADMIN_USER=admin
+GRAFANA_ADMIN_PASSWORD=change-this-local-grafana-password
+GRAFANA_PORT=3000
+PROMETHEUS_PORT=9090
+```
+
+For the fine-tuned ONNX inference path, set:
+
+```dotenv
+PPE_BACKEND=onnx
+PPE_CONF=0.25
+PPE_IOU=0.45
+```
+
+Keep `.env`, AWS credentials and access tokens local. Never commit them.
+
+### 3. Restore DVC-managed artifacts when required
+
+If the model and dataset artifacts are not already present in the clone, configure the S3 remote and authenticate with AWS, then run `dvc pull` as described in the DVC section. Verify the expected ONNX model artifact is present before forcing `PPE_BACKEND=onnx`.
+
+### 4. Start the complete stack
+
+```cmd
+docker compose up -d --build
+docker compose ps
+```
+
+Check the backend:
+
+```cmd
+curl.exe http://localhost:8000/health
+curl.exe http://localhost:8000/model/metadata
+```
+
+### 5. Open the services
+
+| Service | Local URL |
+|---|---|
+| React application | <http://localhost:8080> |
+| FastAPI | <http://localhost:8000> |
+| Swagger / OpenAPI | <http://localhost:8000/docs> |
+| MLflow | <http://localhost:5000> |
+| Prometheus | <http://localhost:9090> |
+| Prometheus targets | <http://localhost:9090/targets> |
+| Prometheus alerts | <http://localhost:9090/alerts> |
+| Pushgateway | <http://localhost:9091> |
+| Grafana | <http://localhost:3000> |
+
+Grafana credentials are the values configured in `.env`.
+
+### 6. Start the published staging deployment
+
+The staging deployment uses images published by the GitHub Actions pipeline:
+
+```cmd
+docker compose -f docker-compose.staging.yml pull
+docker compose -f docker-compose.staging.yml up -d
+docker compose -f docker-compose.staging.yml ps
+```
+
+| Staging service | Local URL |
+|---|---|
+| Frontend | <http://localhost:18080> |
+| Backend health | <http://localhost:18000/health> |
+| Backend Swagger | <http://localhost:18000/docs> |
+
+### 7. Generate and publish a drift report
+
+The Evidently environment is isolated from the main application environment. With the project's monitoring environment and Docker stack available, run:
+
+```cmd
+.venv-monitoring\Scripts\python.exe scripts\generate_data_drift_report.py
+.venv\Scripts\python.exe scripts\publish_drift_metrics.py
+start "" "monitoring\reports\data_drift.html"
+```
+
+The report generator requires at least 100 reference observations and 30 eligible current observations. When there are not enough current observations, it reports a waiting state instead of presenting an unsupported drift conclusion.
+
+### Stop the environments
+
+```cmd
+docker compose -f docker-compose.staging.yml down
+docker compose down
+```
+
+The commands above stop containers without deleting named volumes. Avoid `docker compose down -v` unless you intentionally want to delete persisted database, MLflow, Prometheus, Grafana and Pushgateway data.
+
+## Tests and validation
+
+The CI workflow runs backend linting and tests, offline core tests, API-wiring checks, frontend lint/build checks, a V2 metric quality gate and Docker image builds.
+
+Useful local checks from the repository root:
+
+```cmd
+.venv\Scripts\python.exe -m pytest -q
+.venv\Scripts\python.exe -m flake8 src backend scripts tests_local --count --statistics
+cd frontend
+npm install
+npm run lint
+npm run build
+cd ..
+```
+
+The offline checks can also be run independently:
+
+```cmd
+.venv\Scripts\python.exe tests_local\_minipytest.py
+.venv\Scripts\python.exe tests_local\check_backend_wiring.py
+node tests_local\check_frontend.js
+```
+
+## Repository map
+
+```text
+ppe-realtime-detection/
+├── .github/workflows/       # CI, model-quality gate and Docker workflows
+├── backend/                 # FastAPI application, inference and API tests
+├── frontend/                # React + Vite user interface
+├── src/                     # Dataset, model, inference and shared logic
+├── data/                    # DVC-managed raw and processed datasets
+├── artifacts/               # DVC-managed model checkpoints and evaluation outputs
+├── models/                  # Application model assets / metadata
+├── scripts/                 # Dataset, evaluation, monitoring and quality-gate scripts
+├── notebooks/               # GPU training and experimentation notebooks
+├── orchestration/            # Prefect MLOps flow
+├── monitoring/
+│   ├── data/                 # Reference and derived prediction logs
+│   ├── reports/              # Evidently HTML and JSON reports
+│   ├── prometheus/           # Scrape configuration and alert rules
+│   └── grafana/              # Provisioning and dashboard definition
+├── reports/                 # Small committed evaluation snapshot for CI
+├── tests_local/              # Offline and integration-wiring checks
+├── docker-compose.yml        # Main app, MLflow, database and monitoring stack
+├── docker-compose.staging.yml# Published-image staging deployment
+├── dvc.yaml                  # Reproducible data/model pipeline
+├── dvc.lock                  # Resolved DVC dependency state
+├── params.yaml               # Dataset and training parameters
+└── README.md
+```
+
+## Engineering decisions and limitations
+
+- **No automatic model promotion:** V2 remains a candidate until a deliberate evaluation and promotion decision is made.
+- **Remote GPU training:** local orchestration intentionally excludes the training stage; this avoids accidental CPU retraining.
+- **Data drift is not model-quality drift:** a distribution change is an investigation signal, not proof of reduced accuracy.
+- **Controlled monitoring sample:** the documented drift snapshot includes replayed validation images and must not be presented as a measurement of real customer traffic.
+- **No safety certification:** this is an engineering and demonstration project. Model detections require human review and are not a substitute for site safety procedures or certified safety controls.
+- **Local-first deployment:** the documented Docker Compose and staging environments run on the developer's machine; no public hosted production endpoint is claimed.
+- **Secrets stay outside Git:** S3 access credentials, `.env` files and registry tokens must be managed locally or through CI secrets.
+
+## References
+
+- [Construction Site Safety dataset — Roboflow Universe](https://universe.roboflow.com/roboflow-universe-projects/construction-site-safety)
+- [Construction Site Safety dataset — Kaggle](https://www.kaggle.com/datasets/snehilsanyal/construction-site-safety-image-dataset-roboflow)
+- [Ultralytics YOLO11 documentation](https://docs.ultralytics.com/models/yolo11/)
+- [ONNX Runtime documentation](https://onnxruntime.ai/docs/)
+- [DVC documentation](https://dvc.org/doc)
+- [MLflow documentation](https://mlflow.org/docs/latest/index.html)
+- [Evidently documentation](https://docs.evidentlyai.com/)
+- [Prometheus documentation](https://prometheus.io/docs/)
+- [Grafana documentation](https://grafana.com/docs/)
+
+---
+
+<div align="center">
+
+**Built by [Bilel Amri](https://github.com/Bilel-Amri)**  
+[GitHub](https://github.com/Bilel-Amri) · [LinkedIn](https://www.linkedin.com/in/amri-bilel-53092b283/)
+
+</div>
