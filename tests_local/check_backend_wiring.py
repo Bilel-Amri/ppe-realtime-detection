@@ -81,7 +81,9 @@ def _install_pydantic_stub() -> None:
     sys.modules["pydantic"] = module
 
 
+
 def _install_fastapi_stub() -> None:
+    """Install minimal FastAPI stubs for offline wiring checks."""
     module = types.ModuleType("fastapi")
     responses = types.ModuleType("fastapi.responses")
     middleware = types.ModuleType("fastapi.middleware")
@@ -93,14 +95,28 @@ def _install_fastapi_stub() -> None:
             self.status_code = status_code
             self.detail = detail
 
+    class Request:
+        """Placeholder for FastAPI Request type annotations."""
+        pass
+
     class Response:
-        def __init__(self, content: Any = None, media_type: str = None, headers=None):
+        def __init__(
+            self,
+            content: Any = None,
+            media_type: str = None,
+            headers=None,
+        ):
             self.content = content
             self.media_type = media_type
             self.headers = headers or {}
 
     class JSONResponse(Response):
-        def __init__(self, status_code: int = 200, content: Any = None, **kwargs):
+        def __init__(
+            self,
+            status_code: int = 200,
+            content: Any = None,
+            **kwargs,
+        ):
             super().__init__(content=content)
             self.status_code = status_code
 
@@ -115,7 +131,11 @@ def _install_fastapi_stub() -> None:
             self.path = path
 
     class UploadFile:
-        def __init__(self, filename: str = "upload.jpg", content: bytes = b""):
+        def __init__(
+            self,
+            filename: str = "upload.jpg",
+            content: bytes = b"",
+        ):
             self.filename = filename
             self._content = content
 
@@ -141,11 +161,18 @@ def _install_fastapi_stub() -> None:
         def __init__(self, **kwargs: Any):
             self.kwargs = kwargs
             self.routes: List[Dict[str, Any]] = []
+            self.middlewares: List[Dict[str, Any]] = []
             self.exception_handlers: Dict[Any, Any] = {}
 
         def _register(self, method: str, path: str):
             def decorator(func):
-                self.routes.append({"method": method, "path": path, "func": func})
+                self.routes.append(
+                    {
+                        "method": method,
+                        "path": path,
+                        "func": func,
+                    }
+                )
                 return func
 
             return decorator
@@ -155,6 +182,20 @@ def _install_fastapi_stub() -> None:
 
         def post(self, path: str, **kwargs: Any):
             return self._register("POST", path)
+
+        def middleware(self, middleware_type: str):
+            """Support FastAPI's @app.middleware('http') decorator."""
+
+            def decorator(func):
+                self.middlewares.append(
+                    {
+                        "type": middleware_type,
+                        "func": func,
+                    }
+                )
+                return func
+
+            return decorator
 
         def exception_handler(self, exc_class):
             def decorator(func):
@@ -168,31 +209,42 @@ def _install_fastapi_stub() -> None:
 
         def openapi(self) -> Dict[str, Any]:
             paths: Dict[str, Any] = {}
+
             for route in self.routes:
-                paths.setdefault(route["path"], {})[route["method"].lower()] = {
-                    "summary": route["func"].__name__
+                paths.setdefault(
+                    route["path"],
+                    {},
+                )[route["method"].lower()] = {
+                    "summary": route["func"].__name__,
                 }
-            return {"openapi": "3.1.0", "paths": paths}
+
+            return {
+                "openapi": "3.1.0",
+                "paths": paths,
+            }
 
     module.FastAPI = FastAPI
     module.HTTPException = HTTPException
+    module.Request = Request
     module.Response = Response
     module.UploadFile = UploadFile
     module.File = File
     module.Query = Query
+
     module.responses = responses
     module.middleware = middleware
+
     responses.JSONResponse = JSONResponse
     responses.RedirectResponse = RedirectResponse
     responses.FileResponse = FileResponse
+
     cors.CORSMiddleware = CORSMiddlewareStub
     middleware.cors = cors
+
     sys.modules["fastapi"] = module
     sys.modules["fastapi.responses"] = responses
     sys.modules["fastapi.middleware"] = middleware
     sys.modules["fastapi.middleware.cors"] = cors
-
-
 # --------------------------------------------------------------------------- #
 # Checks
 # --------------------------------------------------------------------------- #
