@@ -1,0 +1,61 @@
+
+groups:
+  - name: ppe-data-drift
+    interval: 30s
+    rules:
+
+      # Alert when at least 50% of monitored features drift.
+      - alert: PPEDataDriftDetected
+        expr: |
+          ppe_data_drift_share >= 0.5
+          and on(job)
+          (ppe_data_drift_computed == 1)
+        for: 1m
+        labels:
+          severity: warning
+          component: model-monitoring
+        annotations:
+          summary: PPE model data drift detected
+          description: >
+            {{ $value | humanizePercentage }} of monitored features
+            are drifted. The configured threshold is 50%.
+
+      # Alert when the minimum sample count has not been reached.
+      - alert: PPEMonitoringInsufficientData
+        expr: ppe_data_monitoring_ready == 0
+        for: 15m
+        labels:
+          severity: warning
+          component: model-monitoring
+        annotations:
+          summary: Insufficient PPE monitoring observations
+          description: >
+            The minimum number of current predictions has not been
+            reached. No statistical drift conclusion is available.
+
+      # Alert when the report has not been updated for 24 hours.
+      - alert: PPEDataDriftReportStale
+        expr: |
+          absent(ppe_data_drift_last_run_timestamp_seconds)
+          or
+          (time() - ppe_data_drift_last_run_timestamp_seconds > 86400)
+        for: 5m
+        labels:
+          severity: warning
+          component: model-monitoring
+        annotations:
+          summary: PPE drift report is stale
+          description: >
+            No recent drift report has been published.
+
+      # Alert if Prometheus cannot scrape Pushgateway.
+      - alert: PPEPushgatewayUnavailable
+        expr: up{job="pushgateway"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          component: monitoring
+        annotations:
+          summary: PPE Pushgateway unavailable
+          description: >
+            Prometheus cannot scrape the drift metrics Pushgateway.

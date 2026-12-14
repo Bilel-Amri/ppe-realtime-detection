@@ -111,3 +111,11 @@ monitoring/data/*.jsonl
 monitoring/data/production_monitoring_start.txt
 monitoring/reports/*.html
 monitoring/reports/*.json
+
+
+# Local MLOps tooling environments
+.venv-ct/
+.venv-monitoring/
+
+# Local dashboard backups
+monitoring/grafana/dashboards/*.bak-*
