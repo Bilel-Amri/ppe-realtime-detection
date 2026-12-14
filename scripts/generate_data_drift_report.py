@@ -353,7 +353,7 @@ def main() -> int:
         print(f"Features analyzed: {len(varying_features)}")
 
         report = Report(
-            metrics=[DataDriftPreset()],
+            metrics=[DataDriftPreset(method="psi", threshold=0.1, drift_share=0.5)],
             metadata={
                 "project": "PPE Real-time Detection",
                 "model_version": reference_version,
