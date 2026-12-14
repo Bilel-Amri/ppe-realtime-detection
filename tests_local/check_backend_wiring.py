@@ -81,7 +81,6 @@ def _install_pydantic_stub() -> None:
     sys.modules["pydantic"] = module
 
 
-
 def _install_fastapi_stub() -> None:
     """Install minimal FastAPI stubs for offline wiring checks."""
     module = types.ModuleType("fastapi")
